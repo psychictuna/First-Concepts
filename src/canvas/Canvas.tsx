@@ -11,16 +11,17 @@ import { syncShapes } from './sync'
 
 const licenseKey = import.meta.env.VITE_TLDRAW_LICENSE_KEY || undefined
 
-/** A faint dot grid that pans and zooms with the camera. */
+/** Dots 24px apart on screen at any zoom. They pan with the camera, so the canvas still feels like it moves. */
+const DOT_SPACING = 24
+
 function DotGrid() {
   const editor = useEditor()
   const cam = useValue('camera', () => editor.getCamera(), [editor])
-  const size = 24 * cam.z
   return (
     <div
       className="dot-grid absolute inset-0"
       style={{
-        backgroundSize: `${size}px ${size}px`,
+        backgroundSize: `${DOT_SPACING}px ${DOT_SPACING}px`,
         backgroundPosition: `${cam.x * cam.z}px ${cam.y * cam.z}px`,
       }}
     />

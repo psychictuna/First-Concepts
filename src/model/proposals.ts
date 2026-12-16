@@ -1,8 +1,7 @@
 import type { Change } from './changes'
 import { getInUseSet } from './doc'
 import { DEEP_BLUE, DEEP_GREEN } from './palettes'
-import { mixHex } from './tokens'
-import type { CanvasDoc, Hex, Palette, Role, Swatch } from './types'
+import type { CanvasDoc, Palette, Swatch } from './types'
 
 /** One option the agent suggests: a name, its text, and the changes it makes. */
 export interface Option {
@@ -15,8 +14,6 @@ export interface Option {
   text: string
   /** Chat paragraph after the colour list, if any. */
   after?: string
-  /** Roles the chat lists for this option. All of them when left out. */
-  listRoles?: Role[]
   /** The sentence on the card while this option is shown. */
   cardText: string
   /** The line shown after Accept, such as "Now using Deep green, warm ground." */
@@ -43,7 +40,7 @@ export interface Proposal {
   options: Option[]
 }
 
-/** Scene 1: two palettes for the set in use. Both change the same zone. */
+/** The one scene: two palettes for the set in use. Only the colours card changes. */
 export function paletteProposal(doc: CanvasDoc): Proposal {
   const setId = getInUseSet(doc).id
   const option = (id: string, palette: Palette, text: string, after: string, cardText: string): Option => ({
@@ -90,70 +87,6 @@ export function paletteProposal(doc: CanvasDoc): Proposal {
   }
 }
 
-/** Scene 2: two quieter accents for the set in use. Like scene 1, only the colours card changes. */
-export function accentProposal(doc: CanvasDoc): Proposal {
-  const set = getInUseSet(doc)
-  const base = set.palette
-  const accent = base.swatches.find((s) => s.role === 'accent')!
-  const canvas = base.swatches.find((s) => s.role === 'canvas')!
-  const ink = base.swatches.find((s) => s.role === 'ink')!
-  const lower = accent.name.charAt(0).toLowerCase() + accent.name.slice(1)
-  const variant = (id: string, name: string, swatchName: string, hex: Hex, text: string, cardText: string): Option => {
-    // The set keeps its own name in front, such as "Deep green, softer accent".
-    const paletteName = `${base.shortName}, ${name.toLowerCase()}`
-    const palette: Palette = {
-      id: `${base.id}-${id}`,
-      name: paletteName,
-      // The card heading reads "Design system colours: Softer accent".
-      shortName: name,
-      showRoles: base.showRoles,
-      swatches: base.swatches.map((s) => (s.role === 'accent' ? { ...s, name: swatchName, hex } : s)),
-    }
-    return {
-      id,
-      name,
-      shortName: name,
-      text,
-      cardText,
-      listRoles: ['accent'],
-      doneText: `Now using ${paletteName}.`,
-      palette,
-      changes: [{ kind: 'palette', setId: set.id, palette }],
-    }
-  }
-  return {
-    id: 'accent',
-    mention: 'Design system colours',
-    sentAt: 'Today, 10:21 AM',
-    prompt: 'Keep the accent, but make it quieter. Show me two options.',
-    thinkingSteps: [
-      { label: 'Planning a response', ms: 1200 },
-      { label: 'Softening the accent', ms: 1800 },
-    ],
-    intro: 'Right now the accent is about as loud as the primary. Here are two quieter versions that keep its job.',
-    baseCardText: 'Keep the accent as it is and close this preview.',
-    options: [
-      variant(
-        'softer',
-        'Softer accent',
-        `Soft ${lower}`,
-        mixHex(accent.hex, canvas.hex, 0.35),
-        'Mix the accent about a third of the way toward the canvas. It still marks one highlight per screen, but sits closer to the surfaces around it.',
-        'Soften the accent toward the canvas.',
-      ),
-      variant(
-        'deeper',
-        'Deeper accent',
-        `Deep ${lower}`,
-        mixHex(accent.hex, ink.hex, 0.25),
-        'Take the accent a quarter of the way toward the ink. It keeps its warmth, with less glare against the canvas.',
-        'Deepen the accent toward the ink.',
-      ),
-    ],
-    outro: 'Both keep the rest of the palette as it is.',
-  }
-}
-
 // ---------- Writing the reply out ----------
 
 /** How fast the reply writes itself out. */
@@ -183,6 +116,5 @@ export function replyPieces(p: Proposal, roleLabel: (role: string) => string): s
 
 /** The colours the chat lists for an option. */
 export function listedSwatches(o: Option): Swatch[] {
-  if (!o.changes.some((c) => c.kind === 'palette')) return []
-  return o.listRoles ? o.palette.swatches.filter((s) => o.listRoles!.includes(s.role)) : o.palette.swatches
+  return o.changes.some((c) => c.kind === 'palette') ? o.palette.swatches : []
 }

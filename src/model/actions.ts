@@ -1,7 +1,7 @@
 import { commitChanges } from './changes'
 import { getSet, makeSet } from './doc'
 import { CHAT_ROLE_LABEL } from './palettes'
-import { MS_PER_WORD, accentProposal, paletteProposal, replyPieces, wordCount, type Option, type Proposal } from './proposals'
+import { MS_PER_WORD, paletteProposal, replyPieces, wordCount, type Option, type Proposal } from './proposals'
 import { getProposal, initialState, store, type AppState, type ProposalState, type Snapshot, type Stop } from './store'
 
 // ---------- Reading ----------
@@ -31,11 +31,7 @@ export function availableStops(p: ProposalState): Stop[] {
 
 /** The prompt waiting in the chat box, or null when the story is done. */
 export function nextPrompt(s: AppState): string | null {
-  const palettes = getProposal(s, 'palettes')
-  if (!palettes) return paletteProposal(s.doc).prompt
-  const accent = getProposal(s, 'accent')
-  if (palettes.decided && !accent) return accentProposal(s.doc).prompt
-  return null
+  return getProposal(s, 'palettes') ? null : paletteProposal(s.doc).prompt
 }
 
 /** A proposal left without a decision, and its first option still open. */
@@ -46,7 +42,7 @@ export function undecidedProposal(s: AppState): { proposalId: string; optionId: 
 }
 
 export function isFinished(s: AppState): boolean {
-  return !!getProposal(s, 'accent')?.decided && !s.review
+  return !!getProposal(s, 'palettes')?.decided && !s.review
 }
 
 // ---------- Small helpers ----------
@@ -99,7 +95,7 @@ export function send() {
   if (isBusy(s)) return
   const prompt = nextPrompt(s)
   if (!prompt) return
-  const proposal: Proposal = getProposal(s, 'palettes') ? accentProposal(s.doc) : paletteProposal(s.doc)
+  const proposal: Proposal = paletteProposal(s.doc)
   const token = ++run
   const steps = proposal.thinkingSteps
   const first = steps[0]!
@@ -332,13 +328,6 @@ export function redo() {
 }
 
 // ---------- Canvas controls ----------
-
-export function setInUse(setId: string) {
-  const s = store.get()
-  const set = getSet(s.doc, setId)
-  if (!set || s.doc.inUseSetId === setId) return
-  finish(s, { doc: { ...s.doc, inUseSetId: setId } }, `Now using ${set.palette.name} for the key screens.`)
-}
 
 /** Swaps an earlier palette back in. The one it replaces becomes an earlier version. */
 export function restoreVersion(setId: string, index: number) {

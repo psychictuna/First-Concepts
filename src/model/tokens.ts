@@ -50,13 +50,3 @@ export function paletteVars(palette: Palette): CSSProperties {
     '--pop-3': get('secondary') ?? primary,
   } as CSSProperties
 }
-
-/** Mixes two colours: t = 0 gives a, t = 1 gives b. */
-export function mixHex(a: Hex, b: Hex, t: number): Hex {
-  const pa = parseInt(a.slice(1), 16)
-  const pb = parseInt(b.slice(1), 16)
-  const ch = (n: number, shift: number) => (n >> shift) & 255
-  const mix = (shift: number) => Math.round(ch(pa, shift) + (ch(pb, shift) - ch(pa, shift)) * t)
-  const out = (mix(16) << 16) | (mix(8) << 8) | mix(0)
-  return `#${out.toString(16).padStart(6, '0').toUpperCase()}`
-}

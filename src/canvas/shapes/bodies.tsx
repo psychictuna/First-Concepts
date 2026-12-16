@@ -1,5 +1,5 @@
 import { useState, type PointerEvent, type ReactNode } from 'react'
-import { setInUse, restoreVersion } from '../../model/actions'
+import { restoreVersion } from '../../model/actions'
 import { getInUseSet, getSet } from '../../model/doc'
 import { useAppState, useDocFor } from '../../model/store'
 import { paletteVars } from '../../model/tokens'
@@ -158,8 +158,6 @@ export function ScreenBody() {
 
 export function SetFrameBody({ setId }: { setId: string }) {
   const set = useAppState((s) => getSet(s.doc, setId))
-  const inUse = useAppState((s) => s.doc.inUseSetId === setId)
-  const reviewing = useAppState((s) => !!s.review)
   if (!set) return null
   return (
     <div className="relative h-full w-full">
@@ -168,19 +166,6 @@ export function SetFrameBody({ setId }: { setId: string }) {
           <FrameIcon size={13} />
           {set.palette.name}
         </span>
-        {inUse ? (
-          <span className="ml-1 rounded-[4px] bg-[#E6E0EF] px-1.5 text-[11px] leading-4 font-medium text-accent-ui">In use</span>
-        ) : (
-          <button
-            type="button"
-            onPointerDown={stop}
-            disabled={reviewing}
-            onClick={() => setInUse(setId)}
-            className="pointer-events-auto ml-1 rounded-[4px] bg-white px-1.5 text-[11px] leading-4 font-medium text-neutral-700 ring-1 ring-black/10 outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-accent-ui disabled:text-neutral-400"
-          >
-            Set as in use
-          </button>
-        )}
       </CanvasLabel>
       <div className="absolute inset-x-0 bottom-0 rounded-[14px] border border-[#E4E4E2] bg-[#F8F8F7]" style={{ top: SIZE.setLabel }} />
     </div>
