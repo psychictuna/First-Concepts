@@ -20,6 +20,8 @@ export interface Palette {
   shortName: string
   /** Full name used in the chat and the card, such as "Deep green, warm ground". */
   name: string
+  /** Show "Primary: Forest green" rather than just "Forest green". */
+  showRoles: boolean
   swatches: Swatch[]
 }
 
@@ -53,7 +55,7 @@ export type CanvasItem =
   | { kind: 'palette'; id: string; zone: ZoneId; setId: string }
   | { kind: 'welcome'; id: string; zone: ZoneId; setId: string }
   | { kind: 'journal'; id: string; zone: ZoneId }
-  | { kind: 'setLabel'; id: string; zone: ZoneId; setId: string }
+  | { kind: 'setFrame'; id: string; zone: ZoneId; setId: string }
 
 export interface Rect {
   x: number

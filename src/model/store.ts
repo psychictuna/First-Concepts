@@ -1,13 +1,47 @@
 import { useSyncExternalStore } from 'react'
-import { applyChanges, type Change } from './changes'
+import { applyChanges, itemsForChange, type Change } from './changes'
 import { initialDoc } from './doc'
+import type { Proposal } from './proposals'
 import type { CanvasDoc } from './types'
 
-export interface AppState {
-  /** What is saved. Only decisions write here. */
+export type OptionStatus = 'open' | 'rejected' | 'used' | 'kept'
+
+export interface ProposalState {
+  proposal: Proposal
+  status: Record<string, OptionStatus>
+  /** True once any decision has been made on this proposal. */
+  decided: boolean
+}
+
+/** 'base' is the stop for what is on the canvas now. */
+export type Stop = 'base' | string
+
+export interface Review {
+  proposalId: string
+  showing: Stop
+  /** A note inside the card after rejecting one option, with its own undo. */
+  note: { text: string; undo: Snapshot } | null
+}
+
+export type Message =
+  | { id: string; from: 'user'; text: string }
+  | { id: string; from: 'agent'; proposalId: string }
+
+/** Everything a decision can change. Undo puts this back exactly. */
+export interface Snapshot {
   doc: CanvasDoc
-  /** Changes being previewed on top of the saved doc, or null. */
-  preview: { changes: Change[] } | null
+  proposals: ProposalState[]
+  review: Review | null
+}
+
+export interface AppState extends Snapshot {
+  messages: Message[]
+  /** Status line while a reply is being prepared, or null. */
+  thinking: string | null
+  /** One line that replaces the card after a decision. */
+  outcome: { text: string; undo: Snapshot } | null
+  /** Text for the screen reader live region. */
+  announcement: string
 }
 
 type Listener = () => void
@@ -29,21 +63,64 @@ function createStore(init: AppState) {
   }
 }
 
-export const store = createStore({ doc: initialDoc(), preview: null })
-
-/** The doc as it should look on screen: saved content plus any preview. */
-export function selectViewDoc(s: AppState): CanvasDoc {
-  return s.preview ? applyChanges(s.doc, s.preview.changes) : s.doc
+export function initialState(): AppState {
+  return {
+    doc: initialDoc(),
+    proposals: [],
+    review: null,
+    messages: [],
+    thinking: null,
+    outcome: null,
+    announcement: '',
+  }
 }
 
-// Memoize the view doc so components get a stable reference between renders.
+export const store = createStore(initialState())
+
+export function getProposal(s: Pick<AppState, 'proposals'>, id: string): ProposalState | undefined {
+  return s.proposals.find((p) => p.proposal.id === id)
+}
+
+/** The changes being previewed right now, or none. */
+export function selectPreviewChanges(s: AppState): Change[] {
+  if (!s.review || s.review.showing === 'base') return []
+  const p = getProposal(s, s.review.proposalId)
+  return p?.proposal.options.find((o) => o.id === s.review!.showing)?.changes ?? []
+}
+
+export interface View {
+  /** Saved content plus the preview. */
+  doc: CanvasDoc
+  /** Saved content only. */
+  saved: CanvasDoc
+  /** Items the preview changes. Only these show preview values. */
+  previewItems: Set<string>
+  /** Items any option in the open review could change. The camera frames these. */
+  reviewItems: Set<string>
+}
+
+function buildView(s: AppState): View {
+  const changes = selectPreviewChanges(s)
+  const reviewItems = new Set<string>()
+  if (s.review) {
+    const p = getProposal(s, s.review.proposalId)
+    p?.proposal.options.forEach((o) => o.changes.forEach((c) => itemsForChange(c).forEach((i) => reviewItems.add(i))))
+  }
+  return {
+    doc: changes.length ? applyChanges(s.doc, changes) : s.doc,
+    saved: s.doc,
+    previewItems: new Set(changes.flatMap(itemsForChange)),
+    reviewItems,
+  }
+}
+
 let lastState: AppState | null = null
-let lastView: CanvasDoc | null = null
-export function getViewDoc(): CanvasDoc {
+let lastView: View | null = null
+export function getView(): View {
   const s = store.get()
   if (s !== lastState) {
     lastState = s
-    lastView = selectViewDoc(s)
+    lastView = buildView(s)
   }
   return lastView!
 }
@@ -52,6 +129,28 @@ export function useAppState<T>(selector: (s: AppState) => T): T {
   return useSyncExternalStore(store.subscribe, () => selector(store.get()))
 }
 
-export function useViewDoc(): CanvasDoc {
-  return useSyncExternalStore(store.subscribe, getViewDoc)
+export function useView(): View {
+  return useSyncExternalStore(store.subscribe, getView)
+}
+
+/**
+ * The doc a canvas item should draw from: the preview if the item is one the
+ * preview changes, otherwise what is saved. Items outside the option never move.
+ */
+export function useDocFor(itemId: string): CanvasDoc {
+  const view = useView()
+  return view.previewItems.has(itemId) ? view.doc : view.saved
+}
+
+/** Rows each palette card must keep room for while the open review may preview a longer palette. */
+export function reserveRows(s: AppState): Record<string, number> {
+  const out: Record<string, number> = {}
+  if (!s.review) return out
+  const p = getProposal(s, s.review.proposalId)
+  for (const o of p?.proposal.options ?? []) {
+    for (const c of o.changes) {
+      if (c.kind === 'palette') out[c.setId] = Math.max(out[c.setId] ?? 0, c.palette.swatches.length)
+    }
+  }
+  return out
 }

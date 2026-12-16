@@ -1,49 +1,65 @@
+import type { ReactNode } from 'react'
 import { ROLE_LABEL } from '../model/palettes'
 import type { Palette } from '../model/types'
 
-const MAX_ROWS = 7
+const PER_ROW = 6
 
 /**
- * Swatches on top, then one row per color. The card always reserves room
- * for seven rows, so switching between palettes never resizes it.
+ * The palette block, formatted like the design system colours block:
+ * a violet heading, a gray card with swatch tiles and an add tile,
+ * then one row per color with its name and hex.
  */
-export function PaletteCard({ palette }: { palette: Palette }) {
-  const rows = palette.swatches
+export function PaletteCard({ palette, headingExtra }: { palette: Palette; headingExtra?: ReactNode }) {
+  const tiles = palette.swatches
+  const firstRow = tiles.slice(0, PER_ROW)
+  const secondRow = tiles.slice(PER_ROW)
+  const heading = palette.id === 'original' ? 'Design system colours' : `Design system colours: ${palette.shortName}`
   return (
-    <div
-      className="tok flex h-full w-full flex-col rounded-[18px] bg-white p-4 text-neutral-900 shadow-[0_1px_2px_rgba(0,0,0,0.05),0_8px_24px_rgba(0,0,0,0.05)]"
-      aria-label={`Palette: ${palette.name}`}
-      role="group"
-    >
-      <div className="flex items-baseline justify-between">
-        <h3 className="text-[13px] font-semibold">Colors</h3>
-        <span className="text-[12px] text-neutral-500">{palette.shortName}</span>
+    <div className="tok flex h-full w-full flex-col" role="group" aria-label={`${heading}. ${palette.name}`}>
+      <div className="flex h-7 items-center justify-between gap-2">
+        <h3 className="truncate text-[16px] font-semibold text-accent-ui">{heading}</h3>
+        {headingExtra}
       </div>
-      <div className="mt-3 flex h-12 overflow-hidden rounded-xl" aria-hidden="true">
-        {rows.map((s) => (
-          <span key={s.role} className="block h-full flex-1" style={{ backgroundColor: s.hex }} />
-        ))}
-      </div>
-      <ul className="mt-3 flex flex-col">
-        {Array.from({ length: MAX_ROWS }, (_, i) => {
-          const s = rows[i]
-          return (
-            <li key={i} className={`flex h-[38px] items-center gap-3 text-[13px] ${s && i > 0 ? 'border-t border-neutral-100' : ''}`}>
-              {s ? (
-                <>
-                  <span
-                    className="block h-4 w-4 shrink-0 rounded-[5px] ring-1 ring-black/10 ring-inset"
-                    style={{ backgroundColor: s.hex }}
-                  />
-                  <span className="w-[64px] shrink-0 text-[12px] text-neutral-500">{ROLE_LABEL[s.role]}</span>
-                  <span className="min-w-0 flex-1 truncate font-medium">{s.name}</span>
-                  <span className="shrink-0 font-mono text-[12px] text-neutral-500 tabular-nums">{s.hex}</span>
-                </>
-              ) : null}
+      <div className="mt-3 flex flex-1 flex-col rounded-[10px] bg-[#E8E8E6] p-6">
+        <div className="flex flex-col gap-2.5">
+          <div className="flex gap-2.5">
+            {firstRow.map((s) => (
+              <Tile key={s.role} hex={s.hex} />
+            ))}
+          </div>
+          <div className="flex gap-2.5">
+            {secondRow.map((s) => (
+              <Tile key={s.role} hex={s.hex} />
+            ))}
+            <span
+              className="flex h-12 w-12 items-center justify-center rounded-[10px] border border-dashed border-black/10 text-[24px] leading-none font-light text-neutral-500"
+              aria-hidden="true"
+            >
+              +
+            </span>
+          </div>
+        </div>
+        <ul className="mt-6 flex flex-col">
+          {tiles.map((s) => (
+            <li key={s.role} className="flex h-10 items-center gap-3 px-1">
+              <span className="block h-4 w-4 shrink-0 rounded-[4px] ring-1 ring-black/5 ring-inset" style={{ backgroundColor: s.hex }} />
+              <span className="min-w-0 flex-1 truncate text-[15px] text-neutral-900">
+                {palette.showRoles ? `${ROLE_LABEL[s.role]}: ${s.name}` : s.name}
+              </span>
+              <span className="shrink-0 rounded-md bg-[#EEF3FA] px-2 py-1 font-mono text-[13px] text-[#3D4A5C]">{s.hex}</span>
             </li>
-          )
-        })}
-      </ul>
+          ))}
+        </ul>
+      </div>
     </div>
+  )
+}
+
+function Tile({ hex }: { hex: string }) {
+  return (
+    <span
+      className="block h-12 w-12 rounded-[10px] shadow-[0_0_0_2px_rgba(255,255,255,0.7),0_1px_3px_rgba(0,0,0,0.12)]"
+      style={{ backgroundColor: hex }}
+    />
   )
 }

@@ -1,4 +1,4 @@
-import { createShapeId, type Editor, type TLShapeId, type TLShapePartial } from 'tldraw'
+import { createShapeId, getIndices, type Editor, type TLShapeId, type TLShapePartial } from 'tldraw'
 import type { PlacedItem } from '../model/types'
 
 export function shapeIdFor(itemId: string): TLShapeId {
@@ -16,8 +16,8 @@ function toPartial(item: PlacedItem): TLShapePartial {
       return { ...base, type: 'dusk-screen', props: { w: item.w, h: item.h, screen: 'welcome', setId: item.setId } }
     case 'journal':
       return { ...base, type: 'dusk-screen', props: { w: item.w, h: item.h, screen: 'journal', setId: '' } }
-    case 'setLabel':
-      return { ...base, type: 'dusk-set-label', props: { w: item.w, h: item.h, setId: item.setId } }
+    case 'setFrame':
+      return { ...base, type: 'dusk-set-frame', props: { w: item.w, h: item.h, setId: item.setId } }
   }
 }
 
@@ -26,7 +26,9 @@ function toPartial(item: PlacedItem): TLShapePartial {
  * so the app lifts that briefly while it writes, and keeps it out of history.
  */
 export function syncShapes(editor: Editor, items: PlacedItem[]) {
-  const wanted = new Map(items.map((i) => [shapeIdFor(i.id), toPartial(i)]))
+  // Stacking follows layout order, so frames always sit under what they hold.
+  const indices = getIndices(items.length)
+  const wanted = new Map(items.map((item, i) => [shapeIdFor(item.id), { ...toPartial(item), index: indices[i]! }]))
   const existing = new Set(editor.getCurrentPageShapeIds())
 
   editor.updateInstanceState({ isReadonly: false })
@@ -41,7 +43,6 @@ export function syncShapes(editor: Editor, items: PlacedItem[]) {
           if (existing.has(id)) toUpdate.push(partial)
           else toCreate.push(partial)
         }
-        // Items arrive zones first, so zones sit underneath.
         if (toCreate.length) editor.createShapes(toCreate)
         if (toUpdate.length) editor.updateShapes(toUpdate)
       },

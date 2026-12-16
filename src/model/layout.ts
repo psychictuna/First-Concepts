@@ -1,13 +1,14 @@
 import type { CanvasDoc, PlacedItem, Rect, ZoneId } from './types'
 
 export const SIZE = {
-  palette: { w: 320, h: 404 },
+  palette: { w: 400, head: 40, base: 178, row: 40 },
   phone: { w: 300, h: 620 },
-  setLabel: { h: 32 },
+  zoneLabel: 36,
   zonePad: 40,
-  zoneTitle: 44,
-  itemGap: 48,
-  setGap: 64,
+  setPad: 32,
+  setLabel: 32,
+  itemGap: 56,
+  setGap: 40,
   zoneGap: 360,
 } as const
 
@@ -16,70 +17,69 @@ export const ZONE_TITLES: Record<ZoneId, string> = {
   screens: 'Key screens',
 }
 
+export function paletteHeight(rows: number): number {
+  return SIZE.palette.head + SIZE.palette.base + rows * SIZE.palette.row
+}
+
 /**
- * Pure layout: the same doc always gives the same rects.
- * Zone 1 stacks one row per design set. Zone 2 sits to the right.
+ * Pure layout: the same input always gives the same rects.
+ * reserveRows lets a palette card keep room for the longest palette it may
+ * preview, so switching options never resizes it.
+ * One set sits straight in zone 1. Several sets each get a labeled frame.
  */
-export function layoutDoc(doc: CanvasDoc): PlacedItem[] {
+export function layoutDoc(doc: CanvasDoc, reserveRows: Record<string, number> = {}): PlacedItem[] {
   const items: PlacedItem[] = []
   const pad = SIZE.zonePad
-  const showLabels = doc.sets.length > 1
-  const rowH = Math.max(SIZE.palette.h, SIZE.phone.h)
+  const framed = doc.sets.length > 1
+  const inner = framed ? SIZE.setPad : 0
+  const contentW = SIZE.palette.w + SIZE.itemGap + SIZE.phone.w
 
   // Zone 1: design system.
   const z1x = 0
   const z1y = 0
-  let y = z1y + SIZE.zoneTitle + pad / 2
-  for (const set of doc.sets) {
-    if (showLabels) {
+  let y = z1y + SIZE.zoneLabel + pad
+  let firstRowY = y
+  doc.sets.forEach((set, i) => {
+    const rows = Math.max(set.palette.swatches.length, reserveRows[set.id] ?? 0)
+    const palH = paletteHeight(rows)
+    const rowH = Math.max(palH, SIZE.phone.h)
+    const top = y + (framed ? SIZE.setLabel + inner : 0)
+    if (i === 0) firstRowY = top
+    if (framed) {
       items.push({
-        kind: 'setLabel',
-        id: `label:${set.id}`,
+        kind: 'setFrame',
+        id: `frame:${set.id}`,
         zone: 'system',
         setId: set.id,
         x: z1x + pad,
         y,
-        w: SIZE.palette.w + SIZE.itemGap + SIZE.phone.w,
-        h: SIZE.setLabel.h,
+        w: contentW + inner * 2,
+        h: SIZE.setLabel + inner * 2 + rowH,
       })
-      y += SIZE.setLabel.h + 12
     }
-    items.push({
-      kind: 'palette',
-      id: `palette:${set.id}`,
-      zone: 'system',
-      setId: set.id,
-      x: z1x + pad,
-      y,
-      ...SIZE.palette,
-    })
+    items.push({ kind: 'palette', id: `palette:${set.id}`, zone: 'system', setId: set.id, x: z1x + pad + inner, y: top, w: SIZE.palette.w, h: palH })
     items.push({
       kind: 'welcome',
       id: `welcome:${set.id}`,
       zone: 'system',
       setId: set.id,
-      x: z1x + pad + SIZE.palette.w + SIZE.itemGap,
-      y,
-      ...SIZE.phone,
+      x: z1x + pad + inner + SIZE.palette.w + SIZE.itemGap,
+      y: top,
+      w: SIZE.phone.w,
+      h: SIZE.phone.h,
     })
-    y += rowH + SIZE.setGap
-  }
-  const z1w = pad * 2 + SIZE.palette.w + SIZE.itemGap + SIZE.phone.w
+    y = top + rowH + inner + SIZE.setGap
+  })
+  const z1w = pad * 2 + contentW + inner * 2
   const z1h = y - SIZE.setGap + pad - z1y
 
-  // Zone 2: key screens.
+  // Zone 2: key screens, top aligned with the first row.
   const z2x = z1x + z1w + SIZE.zoneGap
   const z2y = z1y
-  items.push({
-    kind: 'journal',
-    id: 'journal',
-    zone: 'screens',
-    x: z2x + pad,
-    y: z2y + SIZE.zoneTitle + pad / 2,
-    ...SIZE.phone,
-  })
+  const journalY = firstRowY
+  items.push({ kind: 'journal', id: 'journal', zone: 'screens', x: z2x + pad, y: journalY, w: SIZE.phone.w, h: SIZE.phone.h })
   const z2w = pad * 2 + SIZE.phone.w
-  const z2h = SIZE.zoneTitle + pad / 2 + SIZE.phone.h + pad
+  const z2h = journalY - z2y + SIZE.phone.h + pad
 
   return [
     { kind: 'zone', id: 'zone:system', zone: 'system', title: ZONE_TITLES.system, x: z1x, y: z1y, w: z1w, h: z1h },

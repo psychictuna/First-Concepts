@@ -1,0 +1,267 @@
+import { commitChanges } from './changes'
+import { getSet, makeSet } from './doc'
+import { accentProposal, paletteProposal, type Option, type Proposal } from './proposals'
+import { getProposal, initialState, store, type AppState, type ProposalState, type Snapshot, type Stop } from './store'
+
+const THINKING_MS = 1200
+
+// ---------- Reading ----------
+
+function snapshot(s: AppState): Snapshot {
+  return { doc: s.doc, proposals: s.proposals, review: s.review }
+}
+
+function openOptions(p: ProposalState): Option[] {
+  return p.proposal.options.filter((o) => p.status[o.id] === 'open')
+}
+
+/** What the base stop is called: the canvas before any of these options. */
+export function baseLabel(p: ProposalState): string {
+  return Object.values(p.status).some((v) => v === 'used' || v === 'kept') ? 'Current' : 'Original'
+}
+
+export function stopLabel(p: ProposalState, stop: Stop): string {
+  if (stop === 'base') return baseLabel(p)
+  return p.proposal.options.find((o) => o.id === stop)?.name ?? ''
+}
+
+/** Stops in order: the base, then every option still open. */
+export function availableStops(p: ProposalState): Stop[] {
+  return ['base', ...openOptions(p).map((o) => o.id)]
+}
+
+/** The prompt waiting in the chat box, or null when the story is done. */
+export function nextPrompt(s: AppState): string | null {
+  const palettes = getProposal(s, 'palettes')
+  if (!palettes) return paletteProposal(s.doc).prompt
+  const accent = getProposal(s, 'accent')
+  if (palettes.decided && !accent) return accentProposal(s.doc).prompt
+  return null
+}
+
+export function isFinished(s: AppState): boolean {
+  return !!getProposal(s, 'accent')?.decided && !s.review
+}
+
+// ---------- Small helpers ----------
+
+function updateProposal(s: AppState, id: string, fn: (p: ProposalState) => ProposalState): ProposalState[] {
+  return s.proposals.map((p) => (p.proposal.id === id ? fn(p) : p))
+}
+
+function current(s: AppState) {
+  const review = s.review
+  if (!review) return null
+  const p = getProposal(s, review.proposalId)
+  if (!p) return null
+  return { review, p }
+}
+
+function showingAnnouncement(p: ProposalState, stop: Stop): string {
+  const stops = availableStops(p)
+  return `Previewing ${stopLabel(p, stop)}. ${stops.indexOf(stop) + 1} of ${stops.length}.`
+}
+
+// ---------- Chat ----------
+
+export function send() {
+  const s = store.get()
+  if (s.thinking || s.review) return
+  const prompt = nextPrompt(s)
+  if (!prompt) return
+  const proposal: Proposal = getProposal(s, 'palettes') ? accentProposal(s.doc) : paletteProposal(s.doc)
+  store.set({
+    messages: [...s.messages, { id: `m${s.messages.length}`, from: 'user', text: proposal.prompt }],
+    thinking: proposal.thinking,
+    outcome: null,
+    announcement: proposal.thinking,
+  })
+  window.setTimeout(() => {
+    const now = store.get()
+    const first = proposal.options[0]!
+    const ps: ProposalState = {
+      proposal,
+      status: Object.fromEntries(proposal.options.map((o) => [o.id, 'open'])),
+      decided: false,
+    }
+    store.set({
+      messages: [...now.messages, { id: `m${now.messages.length}`, from: 'agent', proposalId: proposal.id }],
+      proposals: [...now.proposals, ps],
+      thinking: null,
+      review: { proposalId: proposal.id, showing: first.id, note: null },
+      announcement: `Reply ready. ${showingAnnouncement(ps, first.id)}`,
+    })
+  }, THINKING_MS)
+}
+
+// ---------- Switching ----------
+
+export function show(stop: Stop) {
+  const s = store.get()
+  const c = current(s)
+  if (!c || !availableStops(c.p).includes(stop) || c.review.showing === stop) return
+  store.set({ review: { ...c.review, showing: stop }, announcement: showingAnnouncement(c.p, stop) })
+}
+
+export function step(dir: -1 | 1) {
+  const s = store.get()
+  const c = current(s)
+  if (!c) return
+  const stops = availableStops(c.p)
+  const next = stops[stops.indexOf(c.review.showing) + dir]
+  if (next) show(next)
+}
+
+/** Clicking an option in the chat opens the card on it. */
+export function reopen(proposalId: string, optionId: string) {
+  const s = store.get()
+  const p = getProposal(s, proposalId)
+  if (!p || s.thinking || p.status[optionId] !== 'open') return
+  if (s.review?.proposalId === proposalId) return show(optionId)
+  store.set({
+    review: { proposalId, showing: optionId, note: null },
+    outcome: null,
+    announcement: showingAnnouncement(p, optionId),
+  })
+}
+
+export function bringBack(proposalId: string, optionId: string) {
+  const s = store.get()
+  if (s.thinking) return
+  const proposals = updateProposal(s, proposalId, (p) => ({ ...p, status: { ...p.status, [optionId]: 'open' } }))
+  const p = getProposal({ proposals }, proposalId)!
+  store.set({
+    proposals,
+    review: { proposalId, showing: optionId, note: null },
+    outcome: null,
+    announcement: `Brought back ${stopLabel(p, optionId)}. ${showingAnnouncement(p, optionId)}`,
+  })
+}
+
+// ---------- Decisions ----------
+
+function finish(s: AppState, patch: Partial<AppState>, text: string) {
+  store.set({ ...patch, review: null, outcome: { text, undo: snapshot(s) }, announcement: text })
+}
+
+function markDecided(proposals: ProposalState[], id: string, status: Record<string, ProposalState['status'][string]>) {
+  return proposals.map((p) => (p.proposal.id === id ? { ...p, status: { ...p.status, ...status }, decided: true } : p))
+}
+
+export function applyShowing() {
+  const s = store.get()
+  const c = current(s)
+  if (!c || c.review.showing === 'base') return
+  const option = c.p.proposal.options.find((o) => o.id === c.review.showing)
+  if (!option) return
+  finish(
+    s,
+    {
+      doc: commitChanges(s.doc, option.changes),
+      proposals: markDecided(s.proposals, c.p.proposal.id, { [option.id]: 'used' }),
+    },
+    option.doneText,
+  )
+}
+
+export function keepBoth() {
+  const s = store.get()
+  const c = current(s)
+  if (!c) return
+  const options = openOptions(c.p)
+  if (options.length < 2) return
+  const kept = Object.fromEntries(options.map((o) => [o.id, 'kept' as const]))
+  let doc = s.doc
+  let text: string
+  if (c.p.proposal.keepBoth === 'copies') {
+    // Each option becomes its own set below; the base stays where it is and stays in use.
+    for (const o of options) {
+      doc = { ...doc, sets: [...doc.sets, makeSet(`set-${o.id}`, o.palette)] }
+    }
+    text = `Kept both. ${options.map((o) => o.shortName).join(' and ')} are added below. ${baseLabel(c.p)} stays in use.`
+  } else {
+    doc = commitChanges(doc, options.flatMap((o) => o.changes))
+    text = `Kept both. ${options.map((o) => o.name).join(' and ')} now carry the accent.`
+  }
+  finish(s, { doc, proposals: markDecided(s.proposals, c.p.proposal.id, kept) }, text)
+}
+
+export function reject() {
+  const s = store.get()
+  const c = current(s)
+  if (!c || c.review.showing === 'base') return
+  const rejectedId = c.review.showing
+  const name = stopLabel(c.p, rejectedId)
+  const stops = availableStops(c.p)
+  const at = stops.indexOf(rejectedId)
+  const proposals = updateProposal(s, c.p.proposal.id, (p) => ({ ...p, status: { ...p.status, [rejectedId]: 'rejected' } }))
+  const p = getProposal({ proposals }, c.p.proposal.id)!
+  const remaining = openOptions(p)
+
+  if (remaining.length === 0) {
+    finish(
+      s,
+      { proposals: markDecided(proposals, p.proposal.id, {}) },
+      `Rejected ${name}. ${baseLabel(p)} is unchanged.`,
+    )
+    return
+  }
+  // Move to the next option still open, or the previous one if this was last.
+  const after = stops.slice(at + 1).find((id) => id !== 'base' && p.status[id] === 'open')
+  const before = stops.slice(0, at).reverse().find((id) => id !== 'base' && p.status[id] === 'open')
+  const next = after ?? before ?? 'base'
+  const text = `Rejected ${c.p.proposal.options.find((o) => o.id === rejectedId)?.shortName ?? name}.`
+  store.set({
+    proposals,
+    review: { ...c.review, showing: next, note: { text, undo: snapshot(s) } },
+    announcement: `${text} ${showingAnnouncement(p, next)}`,
+  })
+}
+
+export function keepBase() {
+  const s = store.get()
+  const c = current(s)
+  if (!c) return
+  const label = baseLabel(c.p)
+  finish(s, { proposals: markDecided(s.proposals, c.p.proposal.id, {}) }, `Kept the ${label.toLowerCase()} version. Nothing changed.`)
+}
+
+/** Closes the card without deciding. The saved canvas was never touched. */
+export function dismissReview() {
+  const s = store.get()
+  if (!s.review) return
+  store.set({ review: null, announcement: 'Preview closed. Nothing changed.' })
+}
+
+export function undo(snap: Snapshot) {
+  const c = snap.review ? getProposal(snap, snap.review.proposalId) : undefined
+  store.set({
+    ...snap,
+    outcome: null,
+    announcement: c && snap.review ? `Undone. ${showingAnnouncement(c, snap.review.showing)}` : 'Undone.',
+  })
+}
+
+// ---------- Canvas controls ----------
+
+export function setInUse(setId: string) {
+  const s = store.get()
+  const set = getSet(s.doc, setId)
+  if (!set || s.doc.inUseSetId === setId) return
+  finish(s, { doc: { ...s.doc, inUseSetId: setId } }, `Now using ${set.palette.name} for the key screens.`)
+}
+
+/** Swaps an earlier palette back in. The one it replaces becomes an earlier version. */
+export function restoreVersion(setId: string, index: number) {
+  const s = store.get()
+  const set = getSet(s.doc, setId)
+  const earlier = set?.history[index]
+  if (!set || !earlier) return
+  const history = [set.palette, ...set.history.filter((_, i) => i !== index)]
+  const doc = { ...s.doc, sets: s.doc.sets.map((x) => (x.id === setId ? { ...x, palette: earlier, history } : x)) }
+  finish(s, { doc }, `Restored ${earlier.name}. ${set.palette.name} is kept as an earlier version.`)
+}
+
+export function startOver() {
+  store.set({ ...initialState(), announcement: 'Started over.' })
+}

@@ -43,3 +43,23 @@ export function itemsForChange(c: Change): string[] {
       return ['journal']
   }
 }
+
+/**
+ * Applies changes as a decision. Like applyChanges, but a palette that gets
+ * replaced is kept as an earlier version on its set, so it is never lost.
+ */
+export function commitChanges(doc: CanvasDoc, changes: readonly Change[]): CanvasDoc {
+  let next = doc
+  for (const c of changes) {
+    if (c.kind === 'palette') {
+      next = {
+        ...next,
+        sets: next.sets.map((s) =>
+          s.id === c.setId && s.palette.id !== c.palette.id ? { ...s, history: [s.palette, ...s.history] } : s,
+        ),
+      }
+    }
+    next = applyChanges(next, [c])
+  }
+  return next
+}

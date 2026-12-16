@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { Tldraw, useEditor, useValue, type Editor, type TLEditorComponents } from 'tldraw'
 import 'tldraw/tldraw.css'
 import { layoutDoc, unionRects } from '../model/layout'
-import { store } from '../model/store'
+import { reserveRows, store } from '../model/store'
 import type { CanvasDoc } from '../model/types'
 import { cameraForRect, padRect, type Insets } from './camera'
 import { shapeUtils } from './shapes/shapes'
@@ -38,12 +38,16 @@ export function Canvas({ getInsets, onEditor }: { getInsets: () => Insets; onEdi
         next.selectedShapeIds.length ? { ...next, selectedShapeIds: [] } : next,
       )
 
+      let lastKey = ''
       let lastDoc: CanvasDoc | null = null
       const sync = () => {
-        const { doc } = store.get()
-        if (doc === lastDoc) return
-        lastDoc = doc
-        syncShapes(editor, layoutDoc(doc))
+        const s = store.get()
+        const reserve = reserveRows(s)
+        const key = JSON.stringify(reserve)
+        if (s.doc === lastDoc && key === lastKey) return
+        lastDoc = s.doc
+        lastKey = key
+        syncShapes(editor, layoutDoc(s.doc, reserve))
       }
       sync()
       const offStore = store.subscribe(sync)
@@ -52,6 +56,8 @@ export function Canvas({ getInsets, onEditor }: { getInsets: () => Insets; onEdi
       const all = unionRects(layoutDoc(store.get().doc).filter((i) => i.kind === 'zone'))
       if (all) editor.setCamera(cameraForRect(editor, padRect(all, 80), getInsets(), 0.8), { immediate: true })
 
+      // Exposed in development only, for browser checks of the camera.
+      if (import.meta.env.DEV) (window as unknown as { __editor?: Editor }).__editor = editor
       onEditor?.(editor)
       return () => {
         offSelect()

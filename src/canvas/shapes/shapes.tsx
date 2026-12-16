@@ -1,5 +1,5 @@
 import { HTMLContainer, Rectangle2d, ShapeUtil, T, type TLShape } from 'tldraw'
-import { PaletteBody, ScreenBody, SetLabelBody, ZoneIcon } from './bodies'
+import { PaletteBody, ScreenBody, SetFrameBody, ZoneBody } from './bodies'
 
 // Shapes hold only geometry and an id into app state.
 // What they show is read from the typed store, so a preview never touches tldraw records.
@@ -9,17 +9,17 @@ declare module 'tldraw' {
     'dusk-zone': { w: number; h: number; title: string }
     'dusk-palette': { w: number; h: number; setId: string }
     'dusk-screen': { w: number; h: number; screen: 'welcome' | 'journal'; setId: string }
-    'dusk-set-label': { w: number; h: number; setId: string }
+    'dusk-set-frame': { w: number; h: number; setId: string }
   }
 }
 
 type ZoneShape = TLShape<'dusk-zone'>
 type PaletteShape = TLShape<'dusk-palette'>
 type ScreenShape = TLShape<'dusk-screen'>
-type SetLabelShape = TLShape<'dusk-set-label'>
+type SetFrameShape = TLShape<'dusk-set-frame'>
 
 /** Shared behavior: nothing on this canvas can be edited, resized or rotated. */
-abstract class StaticShapeUtil<S extends ZoneShape | PaletteShape | ScreenShape | SetLabelShape> extends ShapeUtil<S> {
+abstract class StaticShapeUtil<S extends ZoneShape | PaletteShape | ScreenShape | SetFrameShape> extends ShapeUtil<S> {
   override canEdit() {
     return false
   }
@@ -61,12 +61,7 @@ export class ZoneShapeUtil extends StaticShapeUtil<ZoneShape> {
   component(shape: ZoneShape) {
     return (
       <HTMLContainer>
-        <div className="zone-frame h-full w-full rounded-[22px]">
-          <div className="flex h-11 items-center gap-2 px-5 text-[14px] font-semibold text-neutral-700">
-            <ZoneIcon />
-            {shape.props.title}
-          </div>
-        </div>
+        <ZoneBody title={shape.props.title} />
       </HTMLContainer>
     )
   }
@@ -76,11 +71,11 @@ export class PaletteShapeUtil extends StaticShapeUtil<PaletteShape> {
   static override type = 'dusk-palette' as const
   static override props = { w: T.number, h: T.number, setId: T.string }
   getDefaultProps(): PaletteShape['props'] {
-    return { w: 320, h: 404, setId: '' }
+    return { w: 400, h: 494, setId: '' }
   }
   component(shape: PaletteShape) {
     return (
-      <HTMLContainer>
+      <HTMLContainer style={{ pointerEvents: 'all' }}>
         <PaletteBody setId={shape.props.setId} />
       </HTMLContainer>
     )
@@ -107,19 +102,19 @@ export class ScreenShapeUtil extends StaticShapeUtil<ScreenShape> {
   }
 }
 
-export class SetLabelShapeUtil extends StaticShapeUtil<SetLabelShape> {
-  static override type = 'dusk-set-label' as const
+export class SetFrameShapeUtil extends StaticShapeUtil<SetFrameShape> {
+  static override type = 'dusk-set-frame' as const
   static override props = { w: T.number, h: T.number, setId: T.string }
-  getDefaultProps(): SetLabelShape['props'] {
-    return { w: 600, h: 32, setId: '' }
+  getDefaultProps(): SetFrameShape['props'] {
+    return { w: 600, h: 600, setId: '' }
   }
-  component(shape: SetLabelShape) {
+  component(shape: SetFrameShape) {
     return (
-      <HTMLContainer>
-        <SetLabelBody setId={shape.props.setId} />
+      <HTMLContainer style={{ pointerEvents: 'all' }}>
+        <SetFrameBody setId={shape.props.setId} />
       </HTMLContainer>
     )
   }
 }
 
-export const shapeUtils = [ZoneShapeUtil, PaletteShapeUtil, ScreenShapeUtil, SetLabelShapeUtil]
+export const shapeUtils = [ZoneShapeUtil, PaletteShapeUtil, ScreenShapeUtil, SetFrameShapeUtil]
