@@ -79,7 +79,7 @@ export class PaletteShapeUtil extends StaticShapeUtil<PaletteShape> {
   }
   component(shape: PaletteShape) {
     return (
-      <HTMLContainer style={{ pointerEvents: 'all' }}>
+      <HTMLContainer>
         <PaletteBody setId={shape.props.setId} />
       </HTMLContainer>
     )
@@ -114,7 +114,7 @@ export class SetFrameShapeUtil extends StaticShapeUtil<SetFrameShape> {
   }
   component(shape: SetFrameShape) {
     return (
-      <HTMLContainer style={{ pointerEvents: 'all' }}>
+      <HTMLContainer>
         <SetFrameBody setId={shape.props.setId} />
       </HTMLContainer>
     )

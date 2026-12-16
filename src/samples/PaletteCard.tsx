@@ -12,11 +12,9 @@ const PER_ROW = 6
  */
 export function PaletteCard({
   palette,
-  headingExtra,
   wrapCard = (card) => card,
 }: {
   palette: Palette
-  headingExtra?: ReactNode
   /** Wraps the gray card, so the canvas can mark it during a preview. */
   wrapCard?: (card: ReactNode) => ReactNode
 }) {
@@ -28,7 +26,6 @@ export function PaletteCard({
     <div className="tok flex h-full w-full flex-col" role="group" aria-label={`${heading}. ${palette.name}`}>
       <div className="flex h-7 items-center justify-between gap-2">
         <h3 className="truncate text-[16px] font-semibold text-accent-ui">{heading}</h3>
-        {headingExtra}
       </div>
       <div className="mt-3">
         {wrapCard(

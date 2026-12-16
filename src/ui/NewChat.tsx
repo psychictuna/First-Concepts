@@ -4,7 +4,7 @@ import { Lightbulb, ThumbsDown, Type } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 // Measured from the reference at 2x and halved: content 42px from the panel edge,
-// a 31 by 14px Beta tag, an 18px serif question, then 32px rows with 16px gray icons.
+// a 31 by 14px Beta tag, a 19px serif question, then 32px rows with 16px gray icons.
 
 const icon = { size: 16, strokeWidth: 1.5, 'aria-hidden': true } as const
 
@@ -53,7 +53,7 @@ export function NewChat() {
   return (
     <div className="flex h-full flex-col justify-center pl-[25px]">
       <span className="w-fit rounded-[4px] border border-[#E8E8E8] px-[5px] text-[11px] leading-[13px] text-[#7A7A7A]">Beta</span>
-      <h2 className="font-display mt-[9px] text-[18px] leading-[22px] text-[#121212]">What do you want to achieve today?</h2>
+      <h2 className="font-display mt-[9px] text-[19px] leading-[23px] text-[#121212]">What do you want to achieve today?</h2>
       <ul className="mt-[24px] flex flex-col">
         {SUGGESTIONS.map((s) => (
           <li key={s.label}>

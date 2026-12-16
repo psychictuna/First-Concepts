@@ -31,8 +31,6 @@ export type ZoneId = 'system' | 'screens'
 export interface DesignSet {
   id: string
   palette: Palette
-  /** Earlier palettes this set used, newest first. */
-  history: Palette[]
 }
 
 /** Saved canvas content. Previews never write to this. */

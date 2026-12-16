@@ -4,7 +4,7 @@ import type { CanvasDoc, DesignSet } from './types'
 export const ORIGINAL_SET_ID = 'set-original'
 
 export function makeSet(id: string, palette: DesignSet['palette']): DesignSet {
-  return { id, palette, history: [] }
+  return { id, palette }
 }
 
 export function initialDoc(): CanvasDoc {

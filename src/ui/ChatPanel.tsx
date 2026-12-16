@@ -1,5 +1,5 @@
 import { Button } from '@base-ui/react/button'
-import { ArrowUp, Check, ChevronDown, ChevronRight, CornerLeftUp, Gauge, Mic, Palette, Plus, RotateCcw, ThumbsDown, ThumbsUp } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, ChevronRight, CornerLeftUp, Gauge, Mic, Palette, Plus, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { bringBack, isBusy, isFinished, nextPrompt, reopen, send, startOver, undecidedProposal } from '../model/actions'
 import { CHAT_ROLE_LABEL } from '../model/palettes'
@@ -447,20 +447,10 @@ const chip =
 function Suggestion() {
   const prompt = useAppState(nextPrompt)
   const busy = useAppState(isBusy)
-  const finished = useAppState(isFinished)
   const hasReply = useAppState((s) => s.messages.some((m) => m.from === 'agent'))
   const undecidedId = useAppState((s) => undecidedProposal(s)?.proposalId ?? null)
   const undecidedOption = useAppState((s) => undecidedProposal(s)?.optionId ?? null)
   if (busy || !hasReply) return null
-  // After the last decision the story ends with a way back to the start.
-  if (finished) {
-    return (
-      <Button onClick={startOver} className={chip}>
-        <RotateCcw {...ICON} className="mt-px shrink-0" />
-        Start over
-      </Button>
-    )
-  }
   // Left a preview without deciding: offer the way back to it.
   if (undecidedId && undecidedOption) {
     return (

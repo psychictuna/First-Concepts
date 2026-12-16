@@ -1,5 +1,5 @@
-import { commitChanges } from './changes'
-import { getSet, makeSet } from './doc'
+import { applyChanges } from './changes'
+import { makeSet } from './doc'
 import { CHAT_ROLE_LABEL } from './palettes'
 import { MS_PER_WORD, paletteProposal, replyPieces, wordCount, type Option, type Proposal } from './proposals'
 import { getProposal, initialState, store, type AppState, type ProposalState, type Snapshot, type Stop } from './store'
@@ -231,7 +231,7 @@ export function applyShowing() {
   finish(
     s,
     {
-      doc: commitChanges(s.doc, option.changes),
+      doc: applyChanges(s.doc, option.changes),
       proposals: markDecided(s.proposals, c.p.proposal.id, { [option.id]: 'used' }),
     },
     option.doneText,
@@ -325,19 +325,6 @@ export function redo() {
     future: s.future.slice(0, -1),
     announcement: `Redid: ${entry.text}`,
   })
-}
-
-// ---------- Canvas controls ----------
-
-/** Swaps an earlier palette back in. The one it replaces becomes an earlier version. */
-export function restoreVersion(setId: string, index: number) {
-  const s = store.get()
-  const set = getSet(s.doc, setId)
-  const earlier = set?.history[index]
-  if (!set || !earlier) return
-  const history = [set.palette, ...set.history.filter((_, i) => i !== index)]
-  const doc = { ...s.doc, sets: s.doc.sets.map((x) => (x.id === setId ? { ...x, palette: earlier, history } : x)) }
-  finish(s, { doc }, `Restored ${earlier.name}. ${set.palette.name} is kept as an earlier version.`)
 }
 
 export function startOver() {
