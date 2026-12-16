@@ -39,7 +39,7 @@ export default function App() {
         <div className="pointer-events-none absolute right-0 bottom-[28px] left-[438px] z-10 flex justify-center">
           <BackToPreview className="pointer-events-auto" />
         </div>
-        <p className="pointer-events-none absolute top-3 right-4 z-10 text-[12px] text-neutral-600">
+        <p className="pointer-events-none absolute top-[10px] right-[22px] z-10 rounded-full bg-[#F7F7F7]/90 px-3 py-1 text-[12px] text-neutral-600 shadow-[0_0_0_1px_rgba(0,0,0,0.04)] backdrop-blur-sm">
           Unofficial concept by Katherine Li. Sample project.
         </p>
         <LiveRegion />
