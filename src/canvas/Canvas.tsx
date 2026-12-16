@@ -1,0 +1,76 @@
+import { useCallback } from 'react'
+import { Tldraw, useEditor, useValue, type Editor, type TLEditorComponents } from 'tldraw'
+import 'tldraw/tldraw.css'
+import { layoutDoc, unionRects } from '../model/layout'
+import { store } from '../model/store'
+import type { CanvasDoc } from '../model/types'
+import { cameraForRect, padRect, type Insets } from './camera'
+import { shapeUtils } from './shapes/shapes'
+import { syncShapes } from './sync'
+
+const licenseKey = import.meta.env.VITE_TLDRAW_LICENSE_KEY || undefined
+
+/** A faint dot grid that pans and zooms with the camera. */
+function DotGrid() {
+  const editor = useEditor()
+  const cam = useValue('camera', () => editor.getCamera(), [editor])
+  const size = 24 * cam.z
+  return (
+    <div
+      className="dot-grid absolute inset-0"
+      style={{
+        backgroundSize: `${size}px ${size}px`,
+        backgroundPosition: `${cam.x * cam.z}px ${cam.y * cam.z}px`,
+      }}
+    />
+  )
+}
+
+const components: TLEditorComponents = { Background: DotGrid, Grid: null }
+
+export function Canvas({ getInsets, onEditor }: { getInsets: () => Insets; onEditor?: (e: Editor) => void }) {
+  const handleMount = useCallback(
+    (editor: Editor) => {
+      editor.updateInstanceState({ isReadonly: true })
+      editor.setCurrentTool('hand')
+      // People can look, not select: keep the selection empty.
+      const offSelect = editor.sideEffects.registerBeforeChangeHandler('instance_page_state', (_prev, next) =>
+        next.selectedShapeIds.length ? { ...next, selectedShapeIds: [] } : next,
+      )
+
+      let lastDoc: CanvasDoc | null = null
+      const sync = () => {
+        const { doc } = store.get()
+        if (doc === lastDoc) return
+        lastDoc = doc
+        syncShapes(editor, layoutDoc(doc))
+      }
+      sync()
+      const offStore = store.subscribe(sync)
+
+      // Start slightly zoomed out with both zones in view.
+      const all = unionRects(layoutDoc(store.get().doc).filter((i) => i.kind === 'zone'))
+      if (all) editor.setCamera(cameraForRect(editor, padRect(all, 80), getInsets(), 0.8), { immediate: true })
+
+      onEditor?.(editor)
+      return () => {
+        offSelect()
+        offStore()
+      }
+    },
+    [getInsets, onEditor],
+  )
+
+  return (
+    <div className="absolute inset-0">
+      <Tldraw
+        hideUi
+        autoFocus={false}
+        licenseKey={licenseKey}
+        shapeUtils={shapeUtils}
+        components={components}
+        onMount={handleMount}
+      />
+    </div>
+  )
+}

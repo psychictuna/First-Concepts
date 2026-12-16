@@ -1,0 +1,63 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Averia Serif Libre', Georgia, serif;
+  --color-accent-ui: #4a12a8;
+  --color-ground: #f0f0ee;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font-sans);
+  background: var(--color-ground);
+  color: #1d1d1f;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* tldraw inherits the interface font. */
+.tl-container {
+  font-family: var(--font-sans);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Warm gray ground with a faint dot grid. */
+.dot-grid {
+  background-color: var(--color-ground);
+  background-image: radial-gradient(circle, rgb(0 0 0 / 0.13) 1px, transparent 1.2px);
+}
+
+/* Zones: a quiet tinted area so the gap between them reads clearly. */
+.zone-frame {
+  background: rgb(255 255 255 / 0.45);
+  border: 1px solid rgb(0 0 0 / 0.06);
+}
+
+/* Sample colors crossfade in place. Nothing moves or resizes. */
+.tok,
+.tok *,
+.tok-svg * {
+  transition:
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease,
+    fill 200ms ease,
+    opacity 200ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tok,
+  .tok *,
+  .tok-svg * {
+    transition: none;
+  }
+}
