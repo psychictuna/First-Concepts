@@ -24,7 +24,7 @@ export interface Review {
 }
 
 export type Message =
-  | { id: string; from: 'user'; text: string }
+  | { id: string; from: 'user'; text: string; mention: string; sentAt: string }
   | { id: string; from: 'agent'; proposalId: string }
 
 /** One decision: the state before and after it, and the line that describes it. */

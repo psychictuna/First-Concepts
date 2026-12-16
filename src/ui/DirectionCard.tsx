@@ -1,36 +1,23 @@
 import { Button } from '@base-ui/react/button'
 import { Tooltip } from '@base-ui/react/tooltip'
-import type { KeyboardEvent, ReactNode } from 'react'
-import {
-  applyShowing,
-  availableStops,
-  baseLabel,
-  dismissReview,
-  keepBase,
-  keepBoth,
-  reject,
-  show,
-  step,
-  stopLabel,
-  undo,
-} from '../model/actions'
-import { getInUseSet } from '../model/doc'
+import type { KeyboardEvent } from 'react'
+import { applyShowing, availableStops, dismissReview, keepBase, keepBoth, reject, step, stopLabel, undo } from '../model/actions'
 import { getProposal, useAppState } from '../model/store'
-import type { Palette } from '../model/types'
 
-const primaryBtn =
-  'h-5 rounded-md bg-accent-ui px-3 text-[11.5px] font-semibold text-white outline-none hover:bg-[#3A0690] focus-visible:ring-2 focus-visible:ring-accent-ui focus-visible:ring-offset-1 focus-visible:ring-offset-[#E6E0EF]'
-const secondaryBtn =
-  'h-5 rounded-md bg-[#D6CAE8] px-3 text-[11.5px] font-semibold text-accent-ui outline-none hover:bg-[#CBBCE2] focus-visible:ring-2 focus-visible:ring-accent-ui focus-visible:ring-offset-1 focus-visible:ring-offset-[#E6E0EF]'
+// Measured from toggle.png at 2x and halved: 12px padding, 14px medium text on
+// 20px lines, 18px buttons with 12px semibold labels, 5px apart, 16px radius.
+const btn =
+  'h-[18px] rounded-[5px] px-3 text-[12px] leading-[18px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent-ui focus-visible:ring-offset-1 focus-visible:ring-offset-[#E6E0EF]'
+export const primaryBtn = `${btn} bg-accent-ui text-white hover:bg-[#3A0690]`
+export const secondaryBtn = `${btn} bg-[#D6CAE8] text-accent-ui hover:bg-[#CBBCE2]`
 
 /**
- * The card above the chat box. It keeps one size at every stop,
- * so the arrows never move under the cursor.
+ * The card that takes the chat box's place during a preview. It keeps one
+ * size at every stop, so the arrows and buttons never move under the cursor.
  */
 export function DirectionCard() {
   const review = useAppState((s) => s.review)
   const p = useAppState((s) => (s.review ? getProposal(s, s.review.proposalId) : undefined))
-  const savedPalette = useAppState((s) => getInUseSet(s.doc).palette)
   if (!review || !p) return null
 
   const stops = availableStops(p)
@@ -38,9 +25,7 @@ export function DirectionCard() {
   const onBase = review.showing === 'base'
   const option = p.proposal.options.find((o) => o.id === review.showing)
   const openCount = stops.length - 1
-  const name = stopLabel(p, review.showing)
-  // For palette options the strip shows the option's palette; otherwise what is on the canvas.
-  const strip: Palette = option && option.changes.some((c) => c.kind === 'palette') ? option.palette : savedPalette
+  const text = option ? option.cardText : p.proposal.baseCardText
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -53,114 +38,55 @@ export function DirectionCard() {
     }
   }
 
-  // Every stop of the proposal is listed, so the stop row never changes length.
-  const allStops = ['base', ...p.proposal.options.map((o) => o.id)]
-
   return (
-    <section
-      aria-label="Direction preview"
-      onKeyDown={onKeyDown}
-      className="card-in rounded-2xl bg-[#E6E0EF] px-2 pt-2 pb-3 text-accent-ui"
-    >
-      <div className="flex items-center gap-2">
-        <ArrowButton dir={-1} disabled={at <= 0} label="Previous" />
-        <div className="min-w-0 flex-1 text-center">
-          <p className="truncate text-[14px] leading-5 font-medium" aria-live="off">
-            {name}
-          </p>
-          <div className="mt-0.5 flex items-center justify-center gap-0.5" role="group" aria-label="Stops">
-            {allStops.map((id, i) => {
-              const available = stops.includes(id)
-              const active = id === review.showing
-              const label = id === 'base' ? baseLabel(p) : String(i)
-              return (
-                <Button
-                  key={id}
-                  onClick={() => show(id)}
-                  disabled={!available}
-                  focusableWhenDisabled
-                  aria-pressed={active}
-                  aria-label={id === 'base' ? label : `${i}: ${stopLabel(p, id)}${available ? '' : ', rejected'}`}
-                  className={`h-[18px] min-w-[18px] rounded-full px-1.5 text-[11px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent-ui ${
-                    active
-                      ? 'bg-accent-ui text-white'
-                      : available
-                        ? 'text-accent-ui hover:bg-[#D6CAE8]'
-                        : 'text-accent-ui/40 line-through'
-                  }`}
-                >
-                  {label}
-                </Button>
-              )
-            })}
-          </div>
-        </div>
-        <ArrowButton dir={1} disabled={at >= stops.length - 1} label="Next" />
-      </div>
-
-      <div className="mx-[5px] mt-2.5 flex h-1.5 overflow-hidden rounded-full" aria-hidden="true">
-        {strip.swatches.map((s) => (
-          <span key={s.role} className="strip-seg flex-1" style={{ backgroundColor: s.hex }} />
-        ))}
-      </div>
-
-      <div className="mx-[5px] mt-3 flex gap-[5px]">
-        {onBase ? (
-          <>
-            <Button className={primaryBtn} onClick={keepBase}>
-              Keep {baseLabel(p).toLowerCase()}
-            </Button>
-            {openCount >= 2 && (
-              <Button className={secondaryBtn} onClick={keepBoth}>
-                Keep both
-              </Button>
-            )}
-          </>
-        ) : (
-          <>
-            <Button className={primaryBtn} onClick={applyShowing}>
-              Use this
-            </Button>
-            {openCount >= 2 && (
-              <Button className={secondaryBtn} onClick={keepBoth}>
-                Keep both
-              </Button>
-            )}
-            <Button className={secondaryBtn} onClick={reject} aria-label={`Reject ${option?.name ?? ''}`}>
-              Reject
-            </Button>
-          </>
-        )}
-      </div>
-
-      <div className="mx-[5px] mt-2.5 flex h-4 items-center justify-between gap-2 text-[11.5px] text-accent-ui/80">
-        {review.note ? (
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate">{review.note.text}</span>
-            <TextButton onClick={undo}>Undo</TextButton>
+    <div className="flex flex-col gap-2">
+      {review.note && (
+        <p className="flex items-center gap-1.5 px-[13px] text-[12px] leading-[18px] text-[#7A7A7A]">
+          <span className="truncate">{review.note.text}</span>
+          <Button
+            onClick={undo}
+            className="shrink-0 rounded font-medium text-[#121212] underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent-ui"
+          >
+            Undo
+          </Button>
+        </p>
+      )}
+      <section
+        aria-label={`Preview: ${stopLabel(p, review.showing)}`}
+        onKeyDown={onKeyDown}
+        className="card-in rounded-2xl bg-[#E6E0EF] px-3 pt-[11px] pb-[13px] text-accent-ui"
+      >
+        <div className="flex items-start gap-2">
+          <p className="min-h-10 min-w-0 flex-1 text-[14px] leading-5 font-medium">{text}</p>
+          <span className="-mt-[3px] -mr-[5px] flex shrink-0">
+            <ArrowButton dir={-1} disabled={at <= 0} label="Previous" />
+            <ArrowButton dir={1} disabled={at >= stops.length - 1} label="Next" />
           </span>
-        ) : (
-          <span className="truncate">Preview only. Nothing is saved yet.</span>
-        )}
-        <span className="flex shrink-0 items-center gap-2">
-          <kbd className="hidden font-sans text-accent-ui/60 sm:inline" aria-hidden="true">
-            ← → to switch
-          </kbd>
-          <TextButton onClick={dismissReview}>Close</TextButton>
-        </span>
-      </div>
-    </section>
-  )
-}
-
-function TextButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
-  return (
-    <Button
-      onClick={onClick}
-      className="rounded px-1 font-semibold text-accent-ui underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent-ui"
-    >
-      {children}
-    </Button>
+        </div>
+        <div className="mt-[22px] flex items-center gap-[5px]">
+          {onBase ? (
+            <Button className={primaryBtn} onClick={keepBase} aria-label={`Accept: keep the ${stopLabel(p, 'base').toLowerCase()} version`}>
+              Accept
+            </Button>
+          ) : (
+            <>
+              <Button className={primaryBtn} onClick={applyShowing} aria-label={`Accept ${option?.name ?? ''}`}>
+                Accept
+              </Button>
+              <Button className={secondaryBtn} onClick={reject} aria-label={`Cancel ${option?.name ?? ''}`}>
+                Cancel
+              </Button>
+            </>
+          )}
+          <span className="flex-1" />
+          {openCount >= 2 && (
+            <Button className={secondaryBtn} onClick={keepBoth}>
+              Keep both
+            </Button>
+          )}
+        </div>
+      </section>
+    </div>
   )
 }
 
@@ -174,7 +100,7 @@ function ArrowButton({ dir, disabled, label }: { dir: -1 | 1; disabled: boolean;
             disabled={disabled}
             focusableWhenDisabled
             aria-label={`${label} direction`}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-accent-ui outline-none hover:bg-white/60 focus-visible:ring-2 focus-visible:ring-accent-ui disabled:text-accent-ui/30 disabled:hover:bg-transparent"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-accent-ui outline-none hover:bg-white/60 focus-visible:ring-2 focus-visible:ring-accent-ui disabled:text-accent-ui/30 disabled:hover:bg-transparent"
           />
         }
       >
@@ -197,7 +123,7 @@ export function OutcomeBar({ finished, onStartOver }: { finished: boolean; onSta
   const outcome = useAppState((s) => s.outcome)
   if (!outcome && !finished) return null
   return (
-    <div className="card-in flex items-center justify-between gap-3 rounded-2xl bg-[#E6E0EF] py-2.5 pr-2.5 pl-[13px] text-[12px] leading-[18px] font-medium text-accent-ui">
+    <div className="card-in flex items-center justify-between gap-3 rounded-2xl bg-[#E6E0EF] py-2.5 pr-3 pl-3 text-[12px] leading-[18px] font-medium text-accent-ui">
       <span className="min-w-0">{outcome?.text ?? 'All done.'}</span>
       <span className="flex shrink-0 items-center gap-[5px]">
         {outcome && (

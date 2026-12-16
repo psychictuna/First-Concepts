@@ -71,7 +71,7 @@ export function send() {
   if (!prompt) return
   const proposal: Proposal = getProposal(s, 'palettes') ? accentProposal(s.doc) : paletteProposal(s.doc)
   store.set({
-    messages: [...s.messages, { id: `m${s.messages.length}`, from: 'user', text: proposal.prompt }],
+    messages: [...s.messages, { id: `m${s.messages.length}`, from: 'user', text: proposal.prompt, mention: proposal.mention, sentAt: proposal.sentAt }],
     thinking: proposal.thinking,
     outcome: null,
     past: [],
@@ -220,7 +220,7 @@ export function reject() {
     finish(
       s,
       { proposals: markDecided(proposals, p.proposal.id, {}) },
-      `Rejected ${name}. ${baseLabel(p)} is unchanged.`,
+      `Cancelled ${name}. ${baseLabel(p)} is unchanged.`,
     )
     return
   }
@@ -228,7 +228,7 @@ export function reject() {
   const after = stops.slice(at + 1).find((id) => id !== 'base' && p.status[id] === 'open')
   const before = stops.slice(0, at).reverse().find((id) => id !== 'base' && p.status[id] === 'open')
   const next = after ?? before ?? 'base'
-  const text = `Rejected ${c.p.proposal.options.find((o) => o.id === rejectedId)?.shortName ?? name}.`
+  const text = `Cancelled ${c.p.proposal.options.find((o) => o.id === rejectedId)?.shortName ?? name}.`
   record(s, { proposals, review: { ...c.review, showing: next, note: { text } } }, text, `${text} ${showingAnnouncement(p, next)}`)
 }
 

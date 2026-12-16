@@ -10,8 +10,13 @@ export interface Option {
   name: string
   /** Short name for tight spots, such as "Deep green". */
   shortName: string
+  /** Follows the bold name in the chat. */
   text: string
-  /** The line shown after "Use this", such as "Now using Deep green, warm ground." */
+  /** Chat paragraph after the colour list, if any. */
+  after?: string
+  /** The sentence on the card while this option is shown. */
+  cardText: string
+  /** The line shown after Accept, such as "Now using Deep green, warm ground." */
   doneText: string
   changes: Change[]
   /** Colors to show in the card's strip and the chat: the option's palette. */
@@ -29,9 +34,17 @@ export interface Proposal {
   id: string
   /** What the person sends. */
   prompt: string
+  /** The block mentioned in the prompt, shown as a chip. */
+  mention: string
+  /** When the prompt was sent, as the chat shows it. */
+  sentAt: string
   /** The short status shown while the reply is prepared. */
   thinking: string
+  /** How long the agent thought, as the finished status line shows it. */
+  thoughtFor: string
   intro: string
+  /** The sentence on the card at the base stop. */
+  baseCardText: string
   outro?: string
   options: Option[]
   keepBoth: KeepBothMode
@@ -40,31 +53,42 @@ export interface Proposal {
 /** Scene 1: two palettes for the set in use. Both change the same zone. */
 export function paletteProposal(doc: CanvasDoc): Proposal {
   const setId = getInUseSet(doc).id
-  const option = (id: string, palette: Palette, text: string): Option => ({
+  const option = (id: string, palette: Palette, text: string, after: string, cardText: string): Option => ({
     id,
     name: palette.name,
     shortName: palette.shortName,
     text,
+    after,
+    cardText,
     doneText: `Now using ${palette.name}.`,
     palette,
     changes: [{ kind: 'palette', setId, palette }],
   })
   return {
     id: 'palettes',
-    prompt: 'I want this to feel more mature, with a clear primary, secondary and accent. Show me two directions.',
-    thinking: 'Exploring two directions',
+    mention: 'Design system colours',
+    sentAt: 'Today, 10:14 AM',
+    prompt:
+      'I want to explore design systems that are a little more mature and a little more nuanced (ie with primary, secondary, and accent colors) with a strong brand color. Ideate 2 directions to directly change this.',
+    thinking: 'Considering palette hierarchy',
+    thoughtFor: '7s',
     intro:
-      'The current palette has seven bright colors with equal weight. Giving one color clear authority and the others quieter jobs makes the system feel more considered. Here are two directions, previewed on the canvas.',
+      'The current palette has seven appealing colours, but several are equally vivid. Giving one colour clear authority, and the others quieter jobs, would make the system feel more considered.',
+    baseCardText: 'Keep the original colours and close this preview.',
     options: [
       option(
         'deep-green',
         DEEP_GREEN,
-        'Keeps the link to nature with more depth. Forest green leads, sage holds quieter surfaces and coral appears once per screen.',
+        'Keep the connection to nature, but give it more depth. This feels calm and grounded without losing the existing warmth.',
+        'Use forest green for primary buttons and key brand moments. Sage can distinguish secondary surfaces; coral becomes an occasional point of emphasis rather than a competing voice.',
+        'Recolour the design system in forest green, with sage and burnt coral.',
       ),
       option(
         'deep-blue',
         DEEP_BLUE,
-        'Moves away from the usual wellness greens. Mineral blue leads, lavender stays in the background and ochre marks one highlight per screen.',
+        'Move away from the expected greens of wellbeing. This direction feels more reflective and editorial, with a stronger contrast between the brand colour and its supporting tones.',
+        'Use mineral blue as the recognisable anchor, lavender for quieter surfaces, and ochre sparingly for highlights. Both directions would need contrast testing across text, buttons and states before implementation.',
+        'Recolour the design system in mineral blue, with lavender and ochre.',
       ),
     ],
     keepBoth: 'copies',
@@ -76,15 +100,20 @@ export function accentProposal(doc: CanvasDoc): Proposal {
   const set = getInUseSet(doc)
   return {
     id: 'accent',
+    mention: 'Design system colours',
+    sentAt: 'Today, 10:21 AM',
     prompt: 'Give the accent one clear job. Show me two places it could live.',
     thinking: 'Looking for places the accent could live',
+    thoughtFor: '4s',
     intro: 'Right now the accent only lives in the palette. Here are two single jobs it could do.',
+    baseCardText: 'Keep the screens as they are and close this preview.',
     options: [
       {
         id: 'moon',
         name: 'The moon',
         shortName: 'The moon',
-        text: 'On the Welcome screen, the moon in the illustration takes the accent color. Nothing else changes.',
+        text: 'On the Welcome screen, the moon in the illustration takes the accent colour. Nothing else changes.',
+        cardText: 'Colour the moon on the Welcome screen with the accent.',
         doneText: 'The moon now carries the accent.',
         palette: set.palette,
         changes: [{ kind: 'moon', setId: set.id, moonUsesAccent: true }],
@@ -94,6 +123,7 @@ export function accentProposal(doc: CanvasDoc): Proposal {
         name: 'Tonight’s entry',
         shortName: 'Tonight’s entry',
         text: 'On the Journal screen, a small accent marker appears beside the newest entry.',
+        cardText: 'Mark tonight’s entry in the Journal with the accent.',
         doneText: 'Tonight’s entry now carries the accent.',
         palette: set.palette,
         changes: [{ kind: 'journalMarker', showNewestMarker: true }],

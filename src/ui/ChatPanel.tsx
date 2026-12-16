@@ -1,13 +1,13 @@
 import { Button } from '@base-ui/react/button'
 import {
   ArrowUp,
-  Box,
   Check,
   ChevronDown,
   ChevronRight,
   CornerLeftUp,
   Gauge,
   Mic,
+  Palette,
   Plus,
   ThumbsDown,
   ThumbsUp,
@@ -17,7 +17,6 @@ import { bringBack, isFinished, nextPrompt, reopen, send, startOver } from '../m
 import { ROLE_LABEL } from '../model/palettes'
 import type { Option } from '../model/proposals'
 import { getProposal, useAppState, type Message, type ProposalState } from '../model/store'
-import { FrameIcon } from '../canvas/shapes/bodies'
 import { DirectionCard, OutcomeBar } from './DirectionCard'
 import { ICON } from './icon'
 import { IconButton } from './IconButton'
@@ -29,12 +28,15 @@ export function ChatPanel({ className = '' }: { className?: string }) {
   const messages = useAppState((s) => s.messages)
   const thinking = useAppState((s) => s.thinking)
   const suggesting = useAppState((s) => !!nextPrompt(s) && !s.thinking && !s.review)
+  const reviewing = useAppState((s) => !!s.review)
+  const outcome = useAppState((s) => s.outcome)
   const scrollRef = useRef<HTMLDivElement>(null)
 
+  // The bottom area changes height when the card swaps with the chat box, so follow the end.
   useEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-  }, [messages.length, thinking, suggesting])
+  }, [messages.length, thinking, suggesting, reviewing, outcome])
 
   return (
     <aside
@@ -46,16 +48,27 @@ export function ChatPanel({ className = '' }: { className?: string }) {
         {messages.length === 0 && !thinking && (
           <p className="mt-4 text-center text-[#7A7A7A]">Ask the agent to explore the design system.</p>
         )}
-        <div className="flex flex-col gap-6">
-          {messages.map((m) => (
-            <MessageView key={m.id} message={m} />
-          ))}
-          {thinking && <Thinking label={thinking} />}
+        <div className="flex flex-col">
+          {messages.map((m, i) =>
+            m.from === 'user' ? (
+              <div key={m.id} className={i === 0 ? '' : 'mt-3'}>
+                <UserMessage message={m} working={!!thinking && i === messages.length - 1} />
+              </div>
+            ) : (
+              <div key={m.id} className="mt-10">
+                <AgentReply proposalId={m.proposalId} />
+              </div>
+            ),
+          )}
+          {thinking && (
+            <div className="mt-10">
+              <Thinking label={thinking} />
+            </div>
+          )}
           <Suggestion />
         </div>
       </div>
       <div className="flex shrink-0 flex-col gap-2 p-2">
-        <DirectionCard />
         <Bottom />
       </div>
     </aside>
@@ -65,7 +78,7 @@ export function ChatPanel({ className = '' }: { className?: string }) {
 function ChatHeader() {
   const first = useAppState((s) => s.messages.find((m) => m.from === 'user'))
   const hasMessages = useAppState((s) => s.messages.length > 0)
-  const title = first?.from === 'user' ? `@Design system ${first.text}` : 'New chat'
+  const title = first?.from === 'user' ? `@${first.mention} ${first.text}` : 'New chat'
   return (
     <header className="flex h-[44px] shrink-0 items-center border-b border-[#E4E4E4] pr-[7px] pl-[15px]">
       <h1 className="flex min-w-0 flex-1 items-center gap-2 pr-4 text-[11.5px] font-medium text-ink-ui">
@@ -104,12 +117,14 @@ function CollapseIcon() {
   )
 }
 
+/** While a preview is open the card takes the chat box's place, as in the reference. */
 function Bottom() {
   const finished = useAppState(isFinished)
   const reviewing = useAppState((s) => !!s.review)
+  if (reviewing) return <DirectionCard />
   return (
     <>
-      {!reviewing && <OutcomeBar finished={finished} onStartOver={startOver} />}
+      <OutcomeBar finished={finished} onStartOver={startOver} />
       <Composer />
     </>
   )
@@ -137,21 +152,27 @@ function Thinking({ label }: { label: string }) {
   )
 }
 
-function MessageView({ message }: { message: Message }) {
-  if (message.from === 'user') {
-    return (
-      <div className="ml-[46px] rounded-2xl bg-[#F1F1F1] px-4 py-3">
-        <span className="mr-1 inline-flex h-[18px] translate-y-[-1px] items-center gap-1 rounded bg-[#EAEAEA] px-1 align-middle text-[#7A7A7A]">
-          <Box size={12} strokeWidth={2} aria-hidden="true" />
-          Design system
+/** User messages: a time line, then the bubble with the mentioned block as a chip. */
+function UserMessage({ message, working }: { message: Extract<Message, { from: 'user' }>; working: boolean }) {
+  return (
+    <div>
+      <p className="mb-[3px] text-right text-[#7A7A7A]">{working ? 'Working' : message.sentAt}</p>
+      <div className="ml-[48px] rounded-2xl bg-[#F1F1F1] px-4 py-3 leading-5 text-[#121212]">
+        <span
+          title={message.mention}
+          className="mr-[7px] inline-flex h-4 translate-y-[-1px] items-center gap-[5px] rounded-[4px] bg-[#E4E4E4] pr-[5px] pl-[3px] align-middle text-[#7A7A7A]"
+        >
+          <Palette size={12} strokeWidth={2} aria-hidden="true" />
+          <span aria-hidden="true">{message.mention.split(' ')[0]} ...</span>
+          <span className="sr-only">{message.mention}</span>
         </span>
         {message.text}
       </div>
-    )
-  }
-  return <AgentReply proposalId={message.proposalId} />
+    </div>
+  )
 }
 
+/** Layout measured from the recording: 12px text on 18px lines, 24px list indent, 12px between blocks. */
 function AgentReply({ proposalId }: { proposalId: string }) {
   const p = useAppState((s) => getProposal(s, proposalId))
   const showing = useAppState((s) => (s.review?.proposalId === proposalId ? s.review.showing : null))
@@ -160,21 +181,27 @@ function AgentReply({ proposalId }: { proposalId: string }) {
   return (
     <div>
       <div className="mb-3">
-        <StatusLine>{proposal.thinking} 1s</StatusLine>
+        <StatusLine>
+          {proposal.thinking} {proposal.thoughtFor}
+        </StatusLine>
       </div>
-      <p>{proposal.intro}</p>
-      <ol className="-mx-2 mt-2 flex flex-col gap-1">
-        {proposal.options.map((o, i) => (
-          <OptionBlock key={o.id} p={p} option={o} index={i + 1} active={showing === o.id} />
-        ))}
-      </ol>
-      {proposal.outro && <p className="mt-2">{proposal.outro}</p>}
+      <div className="pr-[30px] text-[#121212]">
+        <p>{proposal.intro}</p>
+        <ol className="mt-3 flex flex-col gap-3">
+          {proposal.options.map((o, i) => (
+            <OptionItem key={o.id} p={p} option={o} index={i + 1} active={showing === o.id} />
+          ))}
+        </ol>
+        {proposal.outro && <p className="mt-3">{proposal.outro}</p>}
+      </div>
       <MessageActions text={replyText(p)} />
     </div>
   )
 }
 
-function OptionBlock({ p, option, index, active }: { p: ProposalState; option: Option; index: number; active: boolean }) {
+const CHAT_ROLE: Record<string, string> = { ...ROLE_LABEL, primary: 'Primary brand' }
+
+function OptionItem({ p, option, index, active }: { p: ProposalState; option: Option; index: number; active: boolean }) {
   const status = p.status[option.id]
   const rejected = status === 'rejected'
   const isPalette = option.changes.some((c) => c.kind === 'palette')
@@ -182,65 +209,67 @@ function OptionBlock({ p, option, index, active }: { p: ProposalState; option: O
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [active])
+  const name = <>{option.name}:</>
   return (
-    <li
-      ref={ref}
-      className={`scroll-my-2 rounded-xl px-2 py-1.5 transition-colors ${active ? 'bg-[#EBE7F2]' : ''} ${rejected ? 'text-[#7A7A7A]' : ''}`}
-    >
-      <div className="flex min-h-5 items-center justify-between gap-2">
-        {status === 'open' ? (
-          <Button
-            onClick={() => reopen(p.proposal.id, option.id)}
-            aria-pressed={active}
-            aria-label={`${index}. ${option.name}. ${active ? 'Showing on the canvas' : 'Show on the canvas'}`}
-            className={`rounded text-left font-semibold outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent-ui ${active ? 'text-accent-ui' : 'text-ink-ui'}`}
-          >
-            {index}. {option.name}
-          </Button>
-        ) : (
-          <span className="font-semibold">
-            {index}. {option.name}
-          </span>
+    <li ref={ref} className={`flex scroll-my-2 ${rejected ? 'text-[#7A7A7A]' : ''}`}>
+      <span className="w-6 shrink-0" aria-hidden="true">
+        {index}.
+      </span>
+      <div className="min-w-0 flex-1">
+        <p>
+          {status === 'open' ? (
+            <Button
+              onClick={() => reopen(p.proposal.id, option.id)}
+              aria-label={`${index}. ${option.name}. Show on the canvas`}
+              className="rounded font-semibold outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent-ui"
+            >
+              {name}
+            </Button>
+          ) : (
+            <span className="font-semibold">{name}</span>
+          )}{' '}
+          {option.text}
+        </p>
+        {isPalette && (
+          <ul className="mt-1.5 flex flex-col gap-3 pl-5">
+            {option.palette.swatches.map((s) => (
+              <li key={s.role} className="relative">
+                <span className="absolute top-[7.5px] -left-[13px] h-[4px] w-[4px] rounded-full bg-current" aria-hidden="true" />
+                <span className="font-semibold">{CHAT_ROLE[s.role]}:</span> {s.name}
+                <span
+                  className="ml-[7px] mr-[5px] inline-block h-[10px] w-[10px] translate-y-[1px] rounded-[2px] ring-1 ring-black/10 ring-inset"
+                  style={{ backgroundColor: s.hex }}
+                  aria-hidden="true"
+                />
+                <code className="font-mono text-[12px]">{s.hex}</code>
+              </li>
+            ))}
+          </ul>
         )}
-        <StatusTag status={status} active={active} onBringBack={() => bringBack(p.proposal.id, option.id)} />
+        {option.after && <p>{option.after}</p>}
+        <StatusTag status={status} onBringBack={() => bringBack(p.proposal.id, option.id)} />
       </div>
-      <p>{option.text}</p>
-      {isPalette && (
-        <ul className="mt-1 flex flex-col">
-          {option.palette.swatches.map((s) => (
-            <li key={s.role} className="flex items-center gap-1.5">
-              <span className="font-medium">{ROLE_LABEL[s.role]}:</span>
-              <span>{s.name}</span>
-              <span className="inline-flex items-center gap-1 font-mono text-[11px] text-[#5C5C5C]">
-                <span className="block h-2.5 w-2.5 rounded-[3px] ring-1 ring-black/10 ring-inset" style={{ backgroundColor: s.hex }} aria-hidden="true" />
-                {s.hex}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
     </li>
   )
 }
 
-function StatusTag({ status, active, onBringBack }: { status: string | undefined; active: boolean; onBringBack: () => void }) {
-  const tag = 'flex h-[18px] shrink-0 items-center rounded-full px-2 text-[11px] font-medium'
+/** Decisions show as quiet gray text under the option. */
+function StatusTag({ status, onBringBack }: { status: string | undefined; onBringBack: () => void }) {
   if (status === 'rejected') {
     return (
-      <span className="flex shrink-0 items-center gap-1.5 text-[11px]">
-        <span className="text-[#7A7A7A]">Rejected</span>
+      <p className="mt-1 flex items-center gap-1.5 text-[#7A7A7A]">
+        Cancelled
         <Button
           onClick={onBringBack}
-          className="rounded font-semibold text-accent-ui underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent-ui"
+          className="rounded font-medium text-[#121212] underline underline-offset-2 outline-none hover:text-ink-ui focus-visible:ring-2 focus-visible:ring-accent-ui"
         >
           Bring back
         </Button>
-      </span>
+      </p>
     )
   }
-  if (status === 'used') return <span className={`${tag} bg-[#E6E0EF] text-accent-ui`}>In use</span>
-  if (status === 'kept') return <span className={`${tag} bg-[#E6E0EF] text-accent-ui`}>Kept</span>
-  if (active) return <span className={`${tag} bg-accent-ui text-white`}>Showing</span>
+  if (status === 'used') return <p className="mt-1 text-[#7A7A7A]">In use</p>
+  if (status === 'kept') return <p className="mt-1 text-[#7A7A7A]">Kept</p>
   return null
 }
 
@@ -248,9 +277,9 @@ function replyText(p: ProposalState): string {
   const { proposal } = p
   const options = proposal.options.map((o, i) => {
     const colors = o.changes.some((c) => c.kind === 'palette')
-      ? '\n' + o.palette.swatches.map((s) => `  ${ROLE_LABEL[s.role]}: ${s.name} ${s.hex}`).join('\n')
+      ? '\n' + o.palette.swatches.map((s) => `  • ${CHAT_ROLE[s.role]}: ${s.name}  ${s.hex}`).join('\n')
       : ''
-    return `${i + 1}. ${o.name}: ${o.text}${colors}`
+    return `${i + 1}. ${o.name}: ${o.text}${colors}${o.after ? '\n' + o.after : ''}`
   })
   return [proposal.intro, ...options, proposal.outro ?? ''].filter(Boolean).join('\n\n')
 }
@@ -304,7 +333,7 @@ function Suggestion() {
   return (
     <Button
       onClick={send}
-      className="-mt-[12px] flex min-h-7 w-fit items-start gap-2 rounded-[14px] bg-[#EBE7F2] py-[5px] pr-3 pl-2.5 text-left text-accent-ui outline-none hover:bg-[#E3DDEE] focus-visible:ring-2 focus-visible:ring-accent-ui"
+      className="mt-3 flex min-h-7 w-fit items-start gap-2 rounded-[14px] bg-[#EBE7F2] py-[5px] pr-3 pl-2.5 text-left text-accent-ui outline-none hover:bg-[#E3DDEE] focus-visible:ring-2 focus-visible:ring-accent-ui"
     >
       <CornerLeftUp {...ICON} className="mt-px shrink-0" />
       {prompt}
@@ -345,13 +374,13 @@ function Composer() {
         {ready ? (
           <>
             <span className="mr-1 inline-flex h-4 translate-y-[-1px] items-center gap-[7px] rounded bg-[#EDE7F7] pr-[5px] pl-[3px] align-middle text-[11.5px] font-medium text-accent-ui">
-              <FrameIcon className="h-[12px] w-[12px]" />
-              Design system
+              <Palette size={12} strokeWidth={2} aria-hidden="true" />
+              Design system colours
             </span>
             {prompt}
           </>
         ) : (
-          <span className="text-[#6B6B6B]">{busy ? 'Decide on the preview first' : 'Use @ or the “+” button to mention blocks'}</span>
+          <span className="text-[#6B6B6B]">Use @ or the “+” button to mention blocks</span>
         )}
       </div>
       <div className="mt-[13px] flex items-center gap-2 px-1.5 pb-1.5">
