@@ -26,7 +26,7 @@ export function contrast(a: Hex, b: Hex): number {
  * gets Ink on Leaf and both directions get Canvas on Primary.
  * Palettes without extras fall back to quieter core colors.
  */
-export function paletteVars(palette: Palette, opts: { moonUsesAccent?: boolean } = {}): CSSProperties {
+export function paletteVars(palette: Palette): CSSProperties {
   const get = (role: Role) => swatchFor(palette, role)
   const primary = get('primary') ?? '#000000'
   const canvas = get('canvas') ?? '#ffffff'
@@ -45,9 +45,18 @@ export function paletteVars(palette: Palette, opts: { moonUsesAccent?: boolean }
     // Illustration and decoration slots.
     '--sky-high': extra2 ?? 'color-mix(in srgb, var(--s) 45%, var(--i))',
     '--hill-back': extra2 ?? mixedHill,
-    '--moon': opts.moonUsesAccent ? 'var(--a)' : (extra1 ?? 'var(--c)'),
     '--pop-1': extra1 ?? 'var(--s)',
     '--pop-2': extra2 ?? 'var(--s)',
     '--pop-3': get('secondary') ?? primary,
   } as CSSProperties
+}
+
+/** Mixes two colours: t = 0 gives a, t = 1 gives b. */
+export function mixHex(a: Hex, b: Hex, t: number): Hex {
+  const pa = parseInt(a.slice(1), 16)
+  const pb = parseInt(b.slice(1), 16)
+  const ch = (n: number, shift: number) => (n >> shift) & 255
+  const mix = (shift: number) => Math.round(ch(pa, shift) + (ch(pb, shift) - ch(pa, shift)) * t)
+  const out = (mix(16) << 16) | (mix(8) << 8) | mix(0)
+  return `#${out.toString(16).padStart(6, '0').toUpperCase()}`
 }

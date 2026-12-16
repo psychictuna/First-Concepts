@@ -1,25 +1,14 @@
 import { Button } from '@base-ui/react/button'
-import {
-  ArrowUp,
-  Check,
-  ChevronDown,
-  ChevronRight,
-  CornerLeftUp,
-  Gauge,
-  Mic,
-  Palette,
-  Plus,
-  ThumbsDown,
-  ThumbsUp,
-} from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, ChevronRight, CornerLeftUp, Gauge, Mic, Palette, Plus, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { bringBack, isBusy, isFinished, nextPrompt, reopen, send, startOver } from '../model/actions'
 import { CHAT_ROLE_LABEL } from '../model/palettes'
-import { MS_PER_WORD, firstWords, replyPieces, wordCount, type Option, type Proposal } from '../model/proposals'
+import { MS_PER_WORD, firstWords, replyPieces, wordCount, listedSwatches, type Option, type Proposal } from '../model/proposals'
 import { getProposal, useAppState, type Message, type ProposalState } from '../model/store'
 import { DirectionCard, OutcomeBar } from './DirectionCard'
 import { ICON } from './icon'
 import { IconButton } from './IconButton'
+import { NewChat } from './NewChat'
 
 // Sizes are measured from the reference at 2x and halved:
 // 12px text on an 18px line, 16px icons in 28px hit areas.
@@ -46,10 +35,12 @@ export function ChatPanel({ className = '' }: { className?: string }) {
       className={`flex flex-col overflow-hidden rounded-[24px] border border-white bg-[#F8F8F7] shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_rgba(0,0,0,0.06)] ${className}`}
     >
       <ChatHeader />
-      <div ref={scrollRef} data-chat-scroll className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-3 text-[12px] leading-[18px] text-ink-ui">
-        {messages.length === 0 && !thinking && (
-          <p className="mt-4 text-center text-[#7A7A7A]">Ask the agent to explore the design system.</p>
-        )}
+      <div
+        ref={scrollRef}
+        data-chat-scroll
+        className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-3 text-[12px] leading-[18px] text-ink-ui"
+      >
+        {messages.length === 0 && !thinking && <NewChat />}
         <div className="flex flex-col">
           {messages.map((m, i) =>
             m.from === 'user' ? (
@@ -102,7 +93,17 @@ function ChatHeader() {
 /** Square bubble with a plus outside its lower right corner, as in the reference. */
 function NewChatIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.875" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.875"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M21 11V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v16l4.5-4.5H13" />
       <path d="M19 15v6M16 18h6" />
     </svg>
@@ -112,7 +113,17 @@ function NewChatIcon() {
 /** Landscape panel icon with a left arrow, as in the reference. */
 function CollapseIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.875" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.875"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" />
       <path d="M8 5.5v13M15 9.5 12.5 12l2.5 2.5" />
     </svg>
@@ -207,7 +218,7 @@ function layoutReveal(proposal: Proposal, out: number) {
   let at = 1
   for (const o of proposal.options) {
     options.push({ o, start: at })
-    at += 1 + (o.changes.some((c) => c.kind === 'palette') ? o.palette.swatches.length : 0) + (o.after ? 1 : 0)
+    at += 1 + listedSwatches(o).length + (o.after ? 1 : 0)
   }
   const outroShown = proposal.outro ? (shown[at] ?? 0) : 0
   return { shown, options, outroShown }
@@ -288,7 +299,6 @@ function OptionItem({
 }) {
   const status = p.status[option.id]
   const rejected = status === 'rejected'
-  const isPalette = option.changes.some((c) => c.kind === 'palette')
   const ref = useRef<HTMLLIElement>(null)
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -299,7 +309,7 @@ function OptionItem({
   const nameWords = wordCount(nameText)
   const name = firstWords(nameText, lead)
   const rest = firstWords(option.text, lead - nameWords)
-  const swatches = isPalette ? option.palette.swatches : []
+  const swatches = listedSwatches(option)
   const afterShown = option.after ? (shown[1 + swatches.length] ?? 0) : 0
 
   return (
@@ -381,9 +391,8 @@ function StatusTag({ status, onBringBack }: { status: string | undefined; onBrin
 function replyText(p: ProposalState): string {
   const { proposal } = p
   const options = proposal.options.map((o, i) => {
-    const colors = o.changes.some((c) => c.kind === 'palette')
-      ? '\n' + o.palette.swatches.map((s) => `  • ${roleLabel(s.role)}: ${s.name}  ${s.hex}`).join('\n')
-      : ''
+    const listed = listedSwatches(o)
+    const colors = listed.length ? '\n' + listed.map((s) => `  • ${roleLabel(s.role)}: ${s.name}  ${s.hex}`).join('\n') : ''
     return `${i + 1}. ${o.name}: ${o.text}${colors}${o.after ? '\n' + o.after : ''}`
   })
   return [proposal.intro, ...options, proposal.outro ?? ''].filter(Boolean).join('\n\n')
@@ -422,7 +431,16 @@ function MessageActions({ text }: { text: string }) {
 /** Two portrait pages, as in the reference copy icon. */
 function CopyIcon() {
   return (
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      width="12"
+      height="12"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <rect x="8" y="2" width="12" height="16" rx="1.5" />
       <path d="M5 6v14.5A1.5 1.5 0 0 0 6.5 22H16" />
     </svg>
@@ -499,16 +517,15 @@ function Composer() {
         <IconButton label="Voice input">
           <Mic {...ICON} />
         </IconButton>
-        <Button
-          type="submit"
-          disabled={!ready}
-          aria-label="Send"
-          className={`flex h-7 w-7 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent-ui focus-visible:ring-offset-2 ${
-            ready ? 'send-ready bg-accent-ui text-white' : 'bg-[#F1F1F1] text-[#9A9A9A]'
-          }`}
-        >
-          <ArrowUp {...ICON} />
-        </Button>
+        {ready && (
+          <Button
+            type="submit"
+            aria-label="Send"
+            className="send-ready flex h-7 w-7 items-center justify-center rounded-full bg-accent-ui text-white outline-none focus-visible:ring-2 focus-visible:ring-accent-ui focus-visible:ring-offset-2"
+          >
+            <ArrowUp {...ICON} />
+          </Button>
+        )}
       </div>
     </form>
   )

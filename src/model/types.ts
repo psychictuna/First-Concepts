@@ -27,33 +27,24 @@ export interface Palette {
 
 export type ZoneId = 'system' | 'screens'
 
-/** One palette card plus the Welcome screen that uses it. */
+/** One colours card. */
 export interface DesignSet {
   id: string
   palette: Palette
   /** Earlier palettes this set used, newest first. */
   history: Palette[]
-  /** Scene 2, option 1: the moon takes the accent color. */
-  moonUsesAccent: boolean
-}
-
-export interface JournalScreen {
-  /** Scene 2, option 2: an accent marker beside the newest entry. */
-  showNewestMarker: boolean
 }
 
 /** Saved canvas content. Previews never write to this. */
 export interface CanvasDoc {
   sets: DesignSet[]
   inUseSetId: string
-  journal: JournalScreen
 }
 
 /** Every item on the canvas, by kind. Ids are stable so shapes can follow them. */
 export type CanvasItem =
   | { kind: 'zone'; id: string; zone: ZoneId; title: string }
   | { kind: 'palette'; id: string; zone: ZoneId; setId: string }
-  | { kind: 'welcome'; id: string; zone: ZoneId; setId: string }
   | { kind: 'journal'; id: string; zone: ZoneId }
   | { kind: 'setFrame'; id: string; zone: ZoneId; setId: string }
 

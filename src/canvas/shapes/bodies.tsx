@@ -1,12 +1,13 @@
-import { useState, type PointerEvent } from 'react'
+import { useState, type PointerEvent, type ReactNode } from 'react'
 import { setInUse, restoreVersion } from '../../model/actions'
 import { getInUseSet, getSet } from '../../model/doc'
 import { useAppState, useDocFor } from '../../model/store'
 import { paletteVars } from '../../model/tokens'
-import { Focus } from './Focus'
+import { SIZE } from '../../model/layout'
+import { Focus, FocusMarks } from './Focus'
+import { useZoom } from './useZoom'
 import { JournalScreen } from '../../samples/JournalScreen'
 import { PaletteCard } from '../../samples/PaletteCard'
-import { WelcomeScreen } from '../../samples/WelcomeScreen'
 
 // What each shape shows, read from the typed store.
 
@@ -14,30 +15,62 @@ import { WelcomeScreen } from '../../samples/WelcomeScreen'
 const stop = (e: PointerEvent) => e.stopPropagation()
 
 /** Frame icon: a square with small handles at its corners. */
-export function FrameIcon({ className }: { className?: string }) {
+export function FrameIcon({ className, size = 16 }: { className?: string; size?: number }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className={className}>
-      <rect x="3.5" y="3.5" width="9" height="9" stroke="currentColor" strokeWidth="1.3" />
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true" className={className}>
+      <rect x="3.5" y="3.5" width="9" height="9" stroke="currentColor" strokeWidth="1.4" />
       {[
         [1.5, 1.5],
         [10.5, 1.5],
         [1.5, 10.5],
         [10.5, 10.5],
       ].map(([x, y]) => (
-        <rect key={`${x}-${y}`} x={x} y={y} width="4" height="4" rx="0.6" fill="var(--frame-handle, #fff)" stroke="currentColor" strokeWidth="1.3" />
+        <rect
+          key={`${x}-${y}`}
+          x={x}
+          y={y}
+          width="4"
+          height="4"
+          rx="0.6"
+          fill="var(--frame-handle, #fff)"
+          stroke="currentColor"
+          strokeWidth="1.4"
+        />
       ))}
     </svg>
   )
 }
 
+/**
+ * A group or frame name, as in the reference: a 13px frame icon and 12px medium text
+ * that keep one size on screen. Far out it shrinks a little, so it never runs into
+ * the frame above.
+ */
+function CanvasLabel({ top, children }: { top: number; children: ReactNode }) {
+  const z = useZoom()
+  const scale = Math.min(1 / z, 2.5)
+  return (
+    <div className="absolute left-0" style={{ top: 0, height: top, width: '100%' }}>
+      <div
+        className="absolute bottom-0 left-0 flex items-center gap-2 pb-[10px] text-[12px] leading-4 font-medium whitespace-nowrap"
+        style={{ transform: `scale(${scale})`, transformOrigin: '0 100%' }}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
+
 export function ZoneBody({ title }: { title: string }) {
   return (
-    <div className="flex h-full w-full flex-col">
-      <div className="flex h-9 shrink-0 items-start gap-2 text-[17px] font-semibold text-neutral-900">
-        <FrameIcon className="mt-[3px]" />
-        {title}
-      </div>
-      <div className="zone-frame flex-1 rounded-[14px]" />
+    <div className="relative h-full w-full">
+      <CanvasLabel top={SIZE.zoneLabel}>
+        <span className="flex items-center gap-2 text-[#1A1A1A]">
+          <FrameIcon size={13} />
+          {title}
+        </span>
+      </CanvasLabel>
+      <div className="zone-frame absolute inset-x-0 bottom-0 rounded-[14px]" style={{ top: SIZE.zoneLabel }} />
     </div>
   )
 }
@@ -47,8 +80,12 @@ export function PaletteBody({ setId }: { setId: string }) {
   const set = getSet(doc, setId)
   if (!set) return null
   return (
-    <Focus itemId={`palette:${setId}`}>
-      <PaletteCard palette={set.palette} headingExtra={<Versions setId={setId} />} />
+    <Focus itemId={`palette:${setId}`} marks={false}>
+      <PaletteCard
+        palette={set.palette}
+        headingExtra={<Versions setId={setId} />}
+        wrapCard={(card) => <FocusMarks itemId={`palette:${setId}`}>{card}</FocusMarks>}
+      />
     </Focus>
   )
 }
@@ -108,27 +145,13 @@ function Versions({ setId }: { setId: string }) {
   )
 }
 
-export function ScreenBody({ screen, setId }: { screen: 'welcome' | 'journal'; setId: string }) {
-  const journalDoc = useDocFor('journal')
-  const welcomeDoc = useDocFor(`welcome:${setId}`)
-  if (screen === 'journal') {
-    // The journal always follows the set that is in use.
-    const set = getInUseSet(journalDoc)
-    return (
-      <Focus itemId="journal">
-        <JournalScreen
-          vars={paletteVars(set.palette)}
-          paletteName={set.palette.name}
-          showNewestMarker={journalDoc.journal.showNewestMarker}
-        />
-      </Focus>
-    )
-  }
-  const set = getSet(welcomeDoc, setId)
-  if (!set) return null
+/** The Journal always follows the set that is in use. Previews never touch it. */
+export function ScreenBody() {
+  const doc = useDocFor('journal')
+  const set = getInUseSet(doc)
   return (
-    <Focus itemId={`welcome:${setId}`}>
-      <WelcomeScreen vars={paletteVars(set.palette, { moonUsesAccent: set.moonUsesAccent })} paletteName={set.palette.name} />
+    <Focus itemId="journal">
+      <JournalScreen vars={paletteVars(set.palette)} paletteName={set.palette.name} />
     </Focus>
   )
 }
@@ -139,27 +162,27 @@ export function SetFrameBody({ setId }: { setId: string }) {
   const reviewing = useAppState((s) => !!s.review)
   if (!set) return null
   return (
-    <div className="flex h-full w-full flex-col">
-      <div className="flex h-8 shrink-0 items-start gap-3">
-        <span className="flex items-center gap-2 text-[17px] font-semibold text-accent-ui">
-          <FrameIcon />
+    <div className="relative h-full w-full">
+      <CanvasLabel top={SIZE.setLabel}>
+        <span className="flex items-center gap-2 text-accent-ui">
+          <FrameIcon size={13} />
           {set.palette.name}
         </span>
         {inUse ? (
-          <span className="rounded-full bg-[#E6E0EF] px-2.5 py-0.5 text-[13px] font-medium text-accent-ui">In use</span>
+          <span className="ml-1 rounded-[4px] bg-[#E6E0EF] px-1.5 text-[11px] leading-4 font-medium text-accent-ui">In use</span>
         ) : (
           <button
             type="button"
             onPointerDown={stop}
             disabled={reviewing}
             onClick={() => setInUse(setId)}
-            className="rounded-full bg-white px-2.5 py-0.5 text-[13px] font-medium text-neutral-700 ring-1 ring-black/10 outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-accent-ui disabled:text-neutral-400"
+            className="pointer-events-auto ml-1 rounded-[4px] bg-white px-1.5 text-[11px] leading-4 font-medium text-neutral-700 ring-1 ring-black/10 outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-accent-ui disabled:text-neutral-400"
           >
             Set as in use
           </button>
         )}
-      </div>
-      <div className="flex-1 rounded-[14px] border border-[#E4E4E2] bg-[#F8F8F7]" />
+      </CanvasLabel>
+      <div className="absolute inset-x-0 bottom-0 rounded-[14px] border border-[#E4E4E2] bg-[#F8F8F7]" style={{ top: SIZE.setLabel }} />
     </div>
   )
 }

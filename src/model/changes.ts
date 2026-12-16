@@ -5,10 +5,7 @@ import type { CanvasDoc, Palette } from './types'
  * Options are lists of changes, so the camera and the preview read
  * everything they need from data, with no knowledge of a specific scene.
  */
-export type Change =
-  | { kind: 'palette'; setId: string; palette: Palette }
-  | { kind: 'moon'; setId: string; moonUsesAccent: boolean }
-  | { kind: 'journalMarker'; showNewestMarker: boolean }
+export type Change = { kind: 'palette'; setId: string; palette: Palette }
 
 /** Returns a new doc with the changes applied. Never mutates the input. */
 export function applyChanges(doc: CanvasDoc, changes: readonly Change[]): CanvasDoc {
@@ -17,15 +14,6 @@ export function applyChanges(doc: CanvasDoc, changes: readonly Change[]): Canvas
     switch (c.kind) {
       case 'palette':
         next = { ...next, sets: next.sets.map((s) => (s.id === c.setId ? { ...s, palette: c.palette } : s)) }
-        break
-      case 'moon':
-        next = {
-          ...next,
-          sets: next.sets.map((s) => (s.id === c.setId ? { ...s, moonUsesAccent: c.moonUsesAccent } : s)),
-        }
-        break
-      case 'journalMarker':
-        next = { ...next, journal: { ...next.journal, showNewestMarker: c.showNewestMarker } }
         break
     }
   }
@@ -36,11 +24,7 @@ export function applyChanges(doc: CanvasDoc, changes: readonly Change[]): Canvas
 export function itemsForChange(c: Change): string[] {
   switch (c.kind) {
     case 'palette':
-      return [`palette:${c.setId}`, `welcome:${c.setId}`]
-    case 'moon':
-      return [`welcome:${c.setId}`]
-    case 'journalMarker':
-      return ['journal']
+      return [`palette:${c.setId}`]
   }
 }
 

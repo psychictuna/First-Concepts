@@ -7,8 +7,7 @@ export const SIZE = {
   zonePad: 40,
   setPad: 32,
   setLabel: 32,
-  itemGap: 56,
-  setGap: 40,
+  setGap: 48,
   zoneGap: 360,
 } as const
 
@@ -32,7 +31,7 @@ export function layoutDoc(doc: CanvasDoc, reserveRows: Record<string, number> = 
   const pad = SIZE.zonePad
   const framed = doc.sets.length > 1
   const inner = framed ? SIZE.setPad : 0
-  const contentW = SIZE.palette.w + SIZE.itemGap + SIZE.phone.w
+  const contentW = SIZE.palette.w
 
   // Zone 1: design system.
   const z1x = 0
@@ -42,7 +41,7 @@ export function layoutDoc(doc: CanvasDoc, reserveRows: Record<string, number> = 
   doc.sets.forEach((set, i) => {
     const rows = Math.max(set.palette.swatches.length, reserveRows[set.id] ?? 0)
     const palH = paletteHeight(rows)
-    const rowH = Math.max(palH, SIZE.phone.h)
+    const rowH = palH
     const top = y + (framed ? SIZE.setLabel + inner : 0)
     if (i === 0) firstRowY = top
     if (framed) {
@@ -58,16 +57,6 @@ export function layoutDoc(doc: CanvasDoc, reserveRows: Record<string, number> = 
       })
     }
     items.push({ kind: 'palette', id: `palette:${set.id}`, zone: 'system', setId: set.id, x: z1x + pad + inner, y: top, w: SIZE.palette.w, h: palH })
-    items.push({
-      kind: 'welcome',
-      id: `welcome:${set.id}`,
-      zone: 'system',
-      setId: set.id,
-      x: z1x + pad + inner + SIZE.palette.w + SIZE.itemGap,
-      y: top,
-      w: SIZE.phone.w,
-      h: SIZE.phone.h,
-    })
     y = top + rowH + inner + SIZE.setGap
   })
   const z1w = pad * 2 + contentW + inner * 2

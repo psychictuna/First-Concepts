@@ -8,7 +8,7 @@ declare module 'tldraw' {
   export interface TLGlobalShapePropsMap {
     'dusk-zone': { w: number; h: number; title: string }
     'dusk-palette': { w: number; h: number; setId: string }
-    'dusk-screen': { w: number; h: number; screen: 'welcome' | 'journal'; setId: string }
+    'dusk-screen': { w: number; h: number; screen: 'journal'; setId: string }
     'dusk-set-frame': { w: number; h: number; setId: string }
   }
 }
@@ -45,7 +45,11 @@ abstract class StaticShapeUtil<S extends ZoneShape | PaletteShape | ScreenShape 
     return true
   }
   getGeometry(shape: S) {
-    return new Rectangle2d({ width: shape.props.w, height: shape.props.h, isFilled: true })
+    return new Rectangle2d({
+      width: shape.props.w,
+      height: shape.props.h,
+      isFilled: true,
+    })
   }
   getIndicatorPath() {
     return undefined
@@ -87,16 +91,16 @@ export class ScreenShapeUtil extends StaticShapeUtil<ScreenShape> {
   static override props = {
     w: T.number,
     h: T.number,
-    screen: T.literalEnum('welcome', 'journal'),
+    screen: T.literalEnum('journal'),
     setId: T.string,
   }
   getDefaultProps(): ScreenShape['props'] {
-    return { w: 300, h: 620, screen: 'welcome', setId: '' }
+    return { w: 300, h: 620, screen: 'journal', setId: '' }
   }
-  component(shape: ScreenShape) {
+  component(_shape: ScreenShape) {
     return (
       <HTMLContainer>
-        <ScreenBody screen={shape.props.screen} setId={shape.props.setId} />
+        <ScreenBody />
       </HTMLContainer>
     )
   }

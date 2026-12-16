@@ -12,8 +12,6 @@ function toPartial(item: PlacedItem): TLShapePartial {
       return { ...base, type: 'dusk-zone', props: { w: item.w, h: item.h, title: item.title } }
     case 'palette':
       return { ...base, type: 'dusk-palette', props: { w: item.w, h: item.h, setId: item.setId } }
-    case 'welcome':
-      return { ...base, type: 'dusk-screen', props: { w: item.w, h: item.h, screen: 'welcome', setId: item.setId } }
     case 'journal':
       return { ...base, type: 'dusk-screen', props: { w: item.w, h: item.h, screen: 'journal', setId: '' } }
     case 'setFrame':

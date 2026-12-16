@@ -1,7 +1,8 @@
 import type { Change } from './changes'
 import { getInUseSet } from './doc'
 import { DEEP_BLUE, DEEP_GREEN } from './palettes'
-import type { CanvasDoc, Palette } from './types'
+import { mixHex } from './tokens'
+import type { CanvasDoc, Hex, Palette, Role, Swatch } from './types'
 
 /** One option the agent suggests: a name, its text, and the changes it makes. */
 export interface Option {
@@ -14,6 +15,8 @@ export interface Option {
   text: string
   /** Chat paragraph after the colour list, if any. */
   after?: string
+  /** Roles the chat lists for this option. All of them when left out. */
+  listRoles?: Role[]
   /** The sentence on the card while this option is shown. */
   cardText: string
   /** The line shown after Accept, such as "Now using Deep green, warm ground." */
@@ -22,13 +25,6 @@ export interface Option {
   /** Colors to show in the card's strip and the chat: the option's palette. */
   palette: Palette
 }
-
-/**
- * How "Keep both" works for a proposal.
- * copies: each option becomes its own new set beside the original.
- * merge: options don't compete, so all their changes apply directly.
- */
-export type KeepBothMode = 'copies' | 'merge'
 
 export interface Proposal {
   id: string
@@ -45,7 +41,6 @@ export interface Proposal {
   baseCardText: string
   outro?: string
   options: Option[]
-  keepBoth: KeepBothMode
 }
 
 /** Scene 1: two palettes for the set in use. Both change the same zone. */
@@ -92,48 +87,70 @@ export function paletteProposal(doc: CanvasDoc): Proposal {
         'Recolour the design system in mineral blue, with lavender and ochre.',
       ),
     ],
-    keepBoth: 'copies',
   }
 }
 
-/** Scene 2: one accent, two places. Each option changes a different zone. */
+/** Scene 2: two quieter accents for the set in use. Like scene 1, only the colours card changes. */
 export function accentProposal(doc: CanvasDoc): Proposal {
   const set = getInUseSet(doc)
+  const base = set.palette
+  const accent = base.swatches.find((s) => s.role === 'accent')!
+  const canvas = base.swatches.find((s) => s.role === 'canvas')!
+  const ink = base.swatches.find((s) => s.role === 'ink')!
+  const lower = accent.name.charAt(0).toLowerCase() + accent.name.slice(1)
+  const variant = (id: string, name: string, swatchName: string, hex: Hex, text: string, cardText: string): Option => {
+    // The set keeps its own name in front, such as "Deep green, softer accent".
+    const paletteName = `${base.shortName}, ${name.toLowerCase()}`
+    const palette: Palette = {
+      id: `${base.id}-${id}`,
+      name: paletteName,
+      // The card heading reads "Design system colours: Softer accent".
+      shortName: name,
+      showRoles: base.showRoles,
+      swatches: base.swatches.map((s) => (s.role === 'accent' ? { ...s, name: swatchName, hex } : s)),
+    }
+    return {
+      id,
+      name,
+      shortName: name,
+      text,
+      cardText,
+      listRoles: ['accent'],
+      doneText: `Now using ${paletteName}.`,
+      palette,
+      changes: [{ kind: 'palette', setId: set.id, palette }],
+    }
+  }
   return {
     id: 'accent',
     mention: 'Design system colours',
     sentAt: 'Today, 10:21 AM',
-    prompt: 'Give the accent one clear job. Show me two places it could live.',
+    prompt: 'Keep the accent, but make it quieter. Show me two options.',
     thinkingSteps: [
       { label: 'Planning a response', ms: 1200 },
-      { label: 'Looking for places the accent could live', ms: 1800 },
+      { label: 'Softening the accent', ms: 1800 },
     ],
-    intro: 'Right now the accent only lives in the palette. Here are two single jobs it could do.',
-    baseCardText: 'Keep the screens as they are and close this preview.',
+    intro: 'Right now the accent is about as loud as the primary. Here are two quieter versions that keep its job.',
+    baseCardText: 'Keep the accent as it is and close this preview.',
     options: [
-      {
-        id: 'moon',
-        name: 'The moon',
-        shortName: 'The moon',
-        text: 'On the Welcome screen, the moon in the illustration takes the accent colour. Nothing else changes.',
-        cardText: 'Colour the moon on the Welcome screen with the accent.',
-        doneText: 'The moon now carries the accent.',
-        palette: set.palette,
-        changes: [{ kind: 'moon', setId: set.id, moonUsesAccent: true }],
-      },
-      {
-        id: 'tonight',
-        name: 'Tonight’s entry',
-        shortName: 'Tonight’s entry',
-        text: 'On the Journal screen, a small accent marker appears beside the newest entry.',
-        cardText: 'Mark tonight’s entry in the Journal with the accent.',
-        doneText: 'Tonight’s entry now carries the accent.',
-        palette: set.palette,
-        changes: [{ kind: 'journalMarker', showNewestMarker: true }],
-      },
+      variant(
+        'softer',
+        'Softer accent',
+        `Soft ${lower}`,
+        mixHex(accent.hex, canvas.hex, 0.35),
+        'Mix the accent about a third of the way toward the canvas. It still marks one highlight per screen, but sits closer to the surfaces around it.',
+        'Soften the accent toward the canvas.',
+      ),
+      variant(
+        'deeper',
+        'Deeper accent',
+        `Deep ${lower}`,
+        mixHex(accent.hex, ink.hex, 0.25),
+        'Take the accent a quarter of the way toward the ink. It keeps its warmth, with less glare against the canvas.',
+        'Deepen the accent toward the ink.',
+      ),
     ],
-    outro: 'These two don’t compete, so you can keep both.',
-    keepBoth: 'merge',
+    outro: 'Both keep the rest of the palette as it is.',
   }
 }
 
@@ -157,11 +174,15 @@ export function replyPieces(p: Proposal, roleLabel: (role: string) => string): s
   const pieces = [p.intro]
   for (const o of p.options) {
     pieces.push(`${o.name}: ${o.text}`)
-    if (o.changes.some((c) => c.kind === 'palette')) {
-      for (const s of o.palette.swatches) pieces.push(`${roleLabel(s.role)}: ${s.name} ${s.hex}`)
-    }
+    for (const s of listedSwatches(o)) pieces.push(`${roleLabel(s.role)}: ${s.name} ${s.hex}`)
     if (o.after) pieces.push(o.after)
   }
   if (p.outro) pieces.push(p.outro)
   return pieces
+}
+
+/** The colours the chat lists for an option. */
+export function listedSwatches(o: Option): Swatch[] {
+  if (!o.changes.some((c) => c.kind === 'palette')) return []
+  return o.listRoles ? o.palette.swatches.filter((s) => o.listRoles!.includes(s.role)) : o.palette.swatches
 }

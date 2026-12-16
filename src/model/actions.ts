@@ -245,18 +245,12 @@ export function keepBoth() {
   const options = openOptions(c.p)
   if (options.length < 2) return
   const kept = Object.fromEntries(options.map((o) => [o.id, 'kept' as const]))
+  // Each option becomes its own set below; the base stays where it is and stays in use.
   let doc = s.doc
-  let text: string
-  if (c.p.proposal.keepBoth === 'copies') {
-    // Each option becomes its own set below; the base stays where it is and stays in use.
-    for (const o of options) {
-      doc = { ...doc, sets: [...doc.sets, makeSet(`set-${o.id}`, o.palette)] }
-    }
-    text = `Kept both. ${options.map((o) => o.shortName).join(' and ')} are added below. ${baseLabel(c.p)} stays in use.`
-  } else {
-    doc = commitChanges(doc, options.flatMap((o) => o.changes))
-    text = `Kept both. ${options.map((o) => o.name).join(' and ')} now carry the accent.`
+  for (const o of options) {
+    doc = { ...doc, sets: [...doc.sets, makeSet(`set-${o.id}`, o.palette)] }
   }
+  const text = `Kept both. ${options.map((o) => o.shortName).join(' and ')} are added below. ${baseLabel(c.p)} stays in use.`
   finish(s, { doc, proposals: markDecided(s.proposals, c.p.proposal.id, kept) }, text)
 }
 

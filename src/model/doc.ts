@@ -4,14 +4,13 @@ import type { CanvasDoc, DesignSet } from './types'
 export const ORIGINAL_SET_ID = 'set-original'
 
 export function makeSet(id: string, palette: DesignSet['palette']): DesignSet {
-  return { id, palette, history: [], moonUsesAccent: false }
+  return { id, palette, history: [] }
 }
 
 export function initialDoc(): CanvasDoc {
   return {
     sets: [makeSet(ORIGINAL_SET_ID, ORIGINAL)],
     inUseSetId: ORIGINAL_SET_ID,
-    journal: { showNewestMarker: false },
   }
 }
 
