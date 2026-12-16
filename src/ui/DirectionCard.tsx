@@ -1,7 +1,7 @@
 import { Button } from '@base-ui/react/button'
 import { Tooltip } from '@base-ui/react/tooltip'
 import type { KeyboardEvent } from 'react'
-import { applyShowing, availableStops, dismissReview, keepBase, keepBoth, reject, step, stopLabel, undo } from '../model/actions'
+import { applyShowing, availableStops, dismissReview, keepBase, keepBoth, reject, step, stopLabel } from '../model/actions'
 import { getProposal, useAppState } from '../model/store'
 
 // Measured from toggle.png at 2x and halved: 12px padding, 14px medium text on
@@ -40,17 +40,6 @@ export function DirectionCard() {
 
   return (
     <div className="flex flex-col gap-2">
-      {review.note && (
-        <p className="flex items-center gap-1.5 px-[13px] text-[12px] leading-[18px] text-[#7A7A7A]">
-          <span className="truncate">{review.note.text}</span>
-          <Button
-            onClick={undo}
-            className="shrink-0 rounded font-medium text-[#121212] underline underline-offset-2 outline-none focus-visible:ring-2 focus-visible:ring-accent-ui"
-          >
-            Undo
-          </Button>
-        </p>
-      )}
       <section
         aria-label={`Preview: ${stopLabel(p, review.showing)}`}
         onKeyDown={onKeyDown}
@@ -116,27 +105,5 @@ function ArrowButton({ dir, disabled, label }: { dir: -1 | 1; disabled: boolean;
         </Tooltip.Positioner>
       </Tooltip.Portal>
     </Tooltip.Root>
-  )
-}
-
-export function OutcomeBar({ finished, onStartOver }: { finished: boolean; onStartOver: () => void }) {
-  const outcome = useAppState((s) => s.outcome)
-  if (!outcome && !finished) return null
-  return (
-    <div className="card-in flex items-center justify-between gap-3 rounded-2xl bg-[#E6E0EF] py-2.5 pr-3 pl-3 text-[12px] leading-[18px] font-medium text-accent-ui">
-      <span className="min-w-0">{outcome?.text ?? 'All done.'}</span>
-      <span className="flex shrink-0 items-center gap-[5px]">
-        {outcome && (
-          <Button className={secondaryBtn} onClick={undo}>
-            Undo
-          </Button>
-        )}
-        {finished && (
-          <Button className={primaryBtn} onClick={onStartOver}>
-            Start over
-          </Button>
-        )}
-      </span>
-    </div>
   )
 }

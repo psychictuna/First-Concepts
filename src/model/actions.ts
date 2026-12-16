@@ -38,6 +38,13 @@ export function nextPrompt(s: AppState): string | null {
   return null
 }
 
+/** A proposal left without a decision, and its first option still open. */
+export function undecidedProposal(s: AppState): { proposalId: string; optionId: string } | null {
+  const p = s.proposals.find((x) => !x.decided)
+  const first = p ? openOptions(p)[0] : undefined
+  return p && first ? { proposalId: p.proposal.id, optionId: first.id } : null
+}
+
 export function isFinished(s: AppState): boolean {
   return !!getProposal(s, 'accent')?.decided && !s.review
 }
@@ -102,7 +109,6 @@ export function send() {
       { id: `m${s.messages.length}`, from: 'user', text: proposal.prompt, mention: proposal.mention, sentAt: proposal.sentAt },
     ],
     thinking: first.label,
-    outcome: null,
     past: [],
     future: [],
     announcement: `${first.label}.`,
@@ -146,7 +152,7 @@ export function send() {
     if (!ps) return
     store.set({
       thinking: null,
-      review: { proposalId: proposal.id, showing: option.id, note: null },
+      review: { proposalId: proposal.id, showing: option.id },
       announcement: `Reply ready. ${showingAnnouncement(ps, option.id)}`,
     })
   })
@@ -186,8 +192,7 @@ export function reopen(proposalId: string, optionId: string) {
   if (!p || s.thinking || s.writing || p.status[optionId] !== 'open') return
   if (s.review?.proposalId === proposalId) return show(optionId)
   store.set({
-    review: { proposalId, showing: optionId, note: null },
-    outcome: null,
+    review: { proposalId, showing: optionId },
     announcement: showingAnnouncement(p, optionId),
   })
 }
@@ -199,8 +204,7 @@ export function bringBack(proposalId: string, optionId: string) {
   const p = getProposal({ proposals }, proposalId)!
   store.set({
     proposals,
-    review: { proposalId, showing: optionId, note: null },
-    outcome: null,
+    review: { proposalId, showing: optionId },
     announcement: `Brought back ${stopLabel(p, optionId)}. ${showingAnnouncement(p, optionId)}`,
   })
 }
@@ -215,7 +219,7 @@ function record(s: AppState, patch: Partial<AppState>, text: string, announcemen
 }
 
 function finish(s: AppState, patch: Partial<AppState>, text: string) {
-  record(s, { ...patch, review: null, outcome: { text } }, text)
+  record(s, { ...patch, review: null }, text)
 }
 
 function markDecided(proposals: ProposalState[], id: string, status: Record<string, ProposalState['status'][string]>) {
@@ -279,7 +283,7 @@ export function reject() {
   const before = stops.slice(0, at).reverse().find((id) => id !== 'base' && p.status[id] === 'open')
   const next = after ?? before ?? 'base'
   const text = `Cancelled ${c.p.proposal.options.find((o) => o.id === rejectedId)?.shortName ?? name}.`
-  record(s, { proposals, review: { ...c.review, showing: next, note: { text } } }, text, `${text} ${showingAnnouncement(p, next)}`)
+  record(s, { proposals, review: { ...c.review, showing: next } }, text, `${text} ${showingAnnouncement(p, next)}`)
 }
 
 export function keepBase() {
@@ -311,7 +315,6 @@ export function undo() {
     ...entry.before,
     past: s.past.slice(0, -1),
     future: [...s.future, entry],
-    outcome: null,
     announcement: `Undid: ${entry.text} ${restoreAnnouncement(entry.before)}`.trim(),
   })
 }
@@ -324,7 +327,6 @@ export function redo() {
     ...entry.after,
     past: [...s.past, entry],
     future: s.future.slice(0, -1),
-    outcome: entry.after.review ? null : { text: entry.text },
     announcement: `Redid: ${entry.text}`,
   })
 }

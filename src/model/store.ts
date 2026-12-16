@@ -19,8 +19,6 @@ export type Stop = 'base' | string
 export interface Review {
   proposalId: string
   showing: Stop
-  /** A note inside the card after rejecting one option. Undo reverts it. */
-  note: { text: string } | null
 }
 
 export type Message =
@@ -47,8 +45,6 @@ export interface AppState extends Snapshot {
   thinking: string | null
   /** The reply being written out, and when it started. */
   writing: { proposalId: string; startedAt: number } | null
-  /** One line that replaces the card after a decision. */
-  outcome: { text: string } | null
   /** Decisions that can be undone, newest last, and ones that can be redone. */
   past: HistoryEntry[]
   future: HistoryEntry[]
@@ -87,7 +83,6 @@ export function initialState(): AppState {
     messages: [],
     thinking: null,
     writing: null,
-    outcome: null,
     past: [],
     future: [],
     announcement: '',

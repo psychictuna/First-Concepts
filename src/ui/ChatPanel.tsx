@@ -1,11 +1,11 @@
 import { Button } from '@base-ui/react/button'
-import { ArrowUp, Check, ChevronDown, ChevronRight, CornerLeftUp, Gauge, Mic, Palette, Plus, ThumbsDown, ThumbsUp } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, ChevronRight, CornerLeftUp, Gauge, Mic, Palette, Plus, RotateCcw, ThumbsDown, ThumbsUp } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { bringBack, isBusy, isFinished, nextPrompt, reopen, send, startOver } from '../model/actions'
+import { bringBack, isBusy, isFinished, nextPrompt, reopen, send, startOver, undecidedProposal } from '../model/actions'
 import { CHAT_ROLE_LABEL } from '../model/palettes'
 import { MS_PER_WORD, firstWords, replyPieces, wordCount, listedSwatches, type Option, type Proposal } from '../model/proposals'
 import { getProposal, useAppState, type Message, type ProposalState } from '../model/store'
-import { DirectionCard, OutcomeBar } from './DirectionCard'
+import { DirectionCard } from './DirectionCard'
 import { ICON } from './icon'
 import { IconButton } from './IconButton'
 import { NewChat } from './NewChat'
@@ -19,7 +19,7 @@ export function ChatPanel({ className = '' }: { className?: string }) {
   const working = useAppState((s) => !!s.thinking || !!s.writing)
   const suggesting = useAppState((s) => !!nextPrompt(s) && !isBusy(s))
   const reviewing = useAppState((s) => !!s.review)
-  const outcome = useAppState((s) => s.outcome)
+  const finished = useAppState(isFinished)
   const scrollRef = useRef<HTMLDivElement>(null)
   const lastUser = messages.findLastIndex((m) => m.from === 'user')
 
@@ -27,7 +27,7 @@ export function ChatPanel({ className = '' }: { className?: string }) {
   useEffect(() => {
     const el = scrollRef.current
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-  }, [messages.length, thinking, suggesting, reviewing, outcome])
+  }, [messages.length, thinking, suggesting, reviewing, finished])
 
   return (
     <aside
@@ -132,15 +132,8 @@ function CollapseIcon() {
 
 /** While a preview is open the card takes the chat box's place, as in the reference. */
 function Bottom() {
-  const finished = useAppState(isFinished)
   const reviewing = useAppState((s) => !!s.review)
-  if (reviewing) return <DirectionCard />
-  return (
-    <>
-      <OutcomeBar finished={finished} onStartOver={startOver} />
-      <Composer />
-    </>
-  )
+  return reviewing ? <DirectionCard /> : <Composer />
 }
 
 function StatusLine({ children, shimmer = false }: { children: ReactNode; shimmer?: boolean }) {
@@ -447,16 +440,41 @@ function CopyIcon() {
   )
 }
 
+const chip =
+  'mt-3 flex min-h-7 w-fit items-start gap-2 rounded-[14px] bg-[#EBE7F2] py-[5px] pr-3 pl-2.5 text-left text-accent-ui outline-none hover:bg-[#E3DDEE] focus-visible:ring-2 focus-visible:ring-accent-ui'
+
 /** Suggestion chip: 28px tall, fully rounded, 16px icon, 12px text. */
 function Suggestion() {
   const prompt = useAppState(nextPrompt)
   const busy = useAppState(isBusy)
+  const finished = useAppState(isFinished)
   const hasReply = useAppState((s) => s.messages.some((m) => m.from === 'agent'))
-  if (!prompt || busy || !hasReply) return null
+  const undecidedId = useAppState((s) => undecidedProposal(s)?.proposalId ?? null)
+  const undecidedOption = useAppState((s) => undecidedProposal(s)?.optionId ?? null)
+  if (busy || !hasReply) return null
+  // After the last decision the story ends with a way back to the start.
+  if (finished) {
+    return (
+      <Button onClick={startOver} className={chip}>
+        <RotateCcw {...ICON} className="mt-px shrink-0" />
+        Start over
+      </Button>
+    )
+  }
+  // Left a preview without deciding: offer the way back to it.
+  if (undecidedId && undecidedOption) {
+    return (
+      <Button onClick={() => reopen(undecidedId, undecidedOption)} className={chip}>
+        <CornerLeftUp {...ICON} className="mt-px shrink-0" />
+        Back to the options
+      </Button>
+    )
+  }
+  if (!prompt) return null
   return (
     <Button
       onClick={send}
-      className="mt-3 flex min-h-7 w-fit items-start gap-2 rounded-[14px] bg-[#EBE7F2] py-[5px] pr-3 pl-2.5 text-left text-accent-ui outline-none hover:bg-[#E3DDEE] focus-visible:ring-2 focus-visible:ring-accent-ui"
+      className={chip}
     >
       <CornerLeftUp {...ICON} className="mt-px shrink-0" />
       {prompt}
