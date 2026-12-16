@@ -137,7 +137,7 @@ export function DirectionCard() {
         {review.note ? (
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate">{review.note.text}</span>
-            <TextButton onClick={() => undo(review.note!.undo)}>Undo</TextButton>
+            <TextButton onClick={undo}>Undo</TextButton>
           </span>
         ) : (
           <span className="truncate">Preview only. Nothing is saved yet.</span>
@@ -201,7 +201,7 @@ export function OutcomeBar({ finished, onStartOver }: { finished: boolean; onSta
       <span className="min-w-0">{outcome?.text ?? 'All done.'}</span>
       <span className="flex shrink-0 items-center gap-1">
         {outcome && (
-          <Button className={secondaryBtn} onClick={() => undo(outcome.undo)}>
+          <Button className={secondaryBtn} onClick={undo}>
             Undo
           </Button>
         )}

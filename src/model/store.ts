@@ -19,13 +19,20 @@ export type Stop = 'base' | string
 export interface Review {
   proposalId: string
   showing: Stop
-  /** A note inside the card after rejecting one option, with its own undo. */
-  note: { text: string; undo: Snapshot } | null
+  /** A note inside the card after rejecting one option. Undo reverts it. */
+  note: { text: string } | null
 }
 
 export type Message =
   | { id: string; from: 'user'; text: string }
   | { id: string; from: 'agent'; proposalId: string }
+
+/** One decision: the state before and after it, and the line that describes it. */
+export interface HistoryEntry {
+  before: Snapshot
+  after: Snapshot
+  text: string
+}
 
 /** Everything a decision can change. Undo puts this back exactly. */
 export interface Snapshot {
@@ -39,7 +46,10 @@ export interface AppState extends Snapshot {
   /** Status line while a reply is being prepared, or null. */
   thinking: string | null
   /** One line that replaces the card after a decision. */
-  outcome: { text: string; undo: Snapshot } | null
+  outcome: { text: string } | null
+  /** Decisions that can be undone, newest last, and ones that can be redone. */
+  past: HistoryEntry[]
+  future: HistoryEntry[]
   /** Text for the screen reader live region. */
   announcement: string
 }
@@ -71,6 +81,8 @@ export function initialState(): AppState {
     messages: [],
     thinking: null,
     outcome: null,
+    past: [],
+    future: [],
     announcement: '',
   }
 }

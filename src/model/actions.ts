@@ -74,6 +74,8 @@ export function send() {
     messages: [...s.messages, { id: `m${s.messages.length}`, from: 'user', text: proposal.prompt }],
     thinking: proposal.thinking,
     outcome: null,
+    past: [],
+    future: [],
     announcement: proposal.thinking,
   })
   window.setTimeout(() => {
@@ -140,8 +142,15 @@ export function bringBack(proposalId: string, optionId: string) {
 
 // ---------- Decisions ----------
 
+/** Applies a decision and records it so Undo and Redo can step over it. */
+function record(s: AppState, patch: Partial<AppState>, text: string, announcement = text) {
+  const next = { ...s, ...patch }
+  const entry = { before: snapshot(s), after: snapshot(next), text }
+  store.set({ ...patch, past: [...s.past, entry], future: [], announcement })
+}
+
 function finish(s: AppState, patch: Partial<AppState>, text: string) {
-  store.set({ ...patch, review: null, outcome: { text, undo: snapshot(s) }, announcement: text })
+  record(s, { ...patch, review: null, outcome: { text } }, text)
 }
 
 function markDecided(proposals: ProposalState[], id: string, status: Record<string, ProposalState['status'][string]>) {
@@ -211,11 +220,7 @@ export function reject() {
   const before = stops.slice(0, at).reverse().find((id) => id !== 'base' && p.status[id] === 'open')
   const next = after ?? before ?? 'base'
   const text = `Rejected ${c.p.proposal.options.find((o) => o.id === rejectedId)?.shortName ?? name}.`
-  store.set({
-    proposals,
-    review: { ...c.review, showing: next, note: { text, undo: snapshot(s) } },
-    announcement: `${text} ${showingAnnouncement(p, next)}`,
-  })
+  record(s, { proposals, review: { ...c.review, showing: next, note: { text } } }, text, `${text} ${showingAnnouncement(p, next)}`)
 }
 
 export function keepBase() {
@@ -233,12 +238,35 @@ export function dismissReview() {
   store.set({ review: null, announcement: 'Preview closed. Nothing changed.' })
 }
 
-export function undo(snap: Snapshot) {
-  const c = snap.review ? getProposal(snap, snap.review.proposalId) : undefined
+function restoreAnnouncement(snap: Snapshot): string {
+  const p = snap.review ? getProposal(snap, snap.review.proposalId) : undefined
+  return p && snap.review ? showingAnnouncement(p, snap.review.showing) : ''
+}
+
+/** Steps back over the last decision, exactly as it was before. */
+export function undo() {
+  const s = store.get()
+  const entry = s.past.at(-1)
+  if (!entry) return
   store.set({
-    ...snap,
+    ...entry.before,
+    past: s.past.slice(0, -1),
+    future: [...s.future, entry],
     outcome: null,
-    announcement: c && snap.review ? `Undone. ${showingAnnouncement(c, snap.review.showing)}` : 'Undone.',
+    announcement: `Undid: ${entry.text} ${restoreAnnouncement(entry.before)}`.trim(),
+  })
+}
+
+export function redo() {
+  const s = store.get()
+  const entry = s.future.at(-1)
+  if (!entry) return
+  store.set({
+    ...entry.after,
+    past: [...s.past, entry],
+    future: s.future.slice(0, -1),
+    outcome: entry.after.review ? null : { text: entry.text },
+    announcement: `Redid: ${entry.text}`,
   })
 }
 

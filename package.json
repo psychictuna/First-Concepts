@@ -13,6 +13,7 @@
     "@base-ui/react": "^1.9.0",
     "@fontsource/averia-serif-libre": "^5.3.1",
     "@fontsource/inter": "^5.3.2",
+    "lucide-react": "^1.93.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tldraw": "^5.7.0"
