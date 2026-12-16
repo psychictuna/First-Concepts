@@ -4,7 +4,7 @@ import { Canvas } from './canvas/Canvas'
 import type { Insets } from './canvas/camera'
 import { useAppState } from './model/store'
 import { ChatPanel } from './ui/ChatPanel'
-import { HistoryBar, ProjectPill, UpdateNotice } from './ui/Chrome'
+import { BackToPreview, HistoryBar, ProjectPill, UpdateNotice } from './ui/Chrome'
 
 const PANEL_W = 400
 const GAP = 16
@@ -36,6 +36,9 @@ export default function App() {
         </div>
         <ChatPanel className="absolute top-[54px] bottom-[72px] left-[22px] z-10 w-[400px]" />
         <HistoryBar className="absolute bottom-[28px] left-[22px] z-10" />
+        <div className="pointer-events-none absolute right-0 bottom-[28px] left-[438px] z-10 flex justify-center">
+          <BackToPreview className="pointer-events-auto" />
+        </div>
         <p className="pointer-events-none absolute top-3 right-4 z-10 text-[12px] text-neutral-600">
           Unofficial concept by Katherine Li. Sample project.
         </p>

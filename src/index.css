@@ -55,7 +55,28 @@ body {
     opacity 200ms ease;
 }
 
+/* Items outside the change fade over the same 200ms as the colors. */
+.focus-fade {
+  transition: opacity 200ms ease;
+}
+@keyframes marks-in {
+  from {
+    opacity: 0;
+  }
+}
+.focus-marks {
+  position: absolute;
+  inset: 0;
+  animation: marks-in 200ms ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .focus-fade {
+    transition: none;
+  }
+  .focus-marks {
+    animation: none;
+  }
   .tok,
   .tok *,
   .tok-svg * {

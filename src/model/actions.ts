@@ -98,11 +98,20 @@ export function send() {
 
 // ---------- Switching ----------
 
-export function show(stop: Stop) {
+/**
+ * Shows a stop. Only the arrows (buttons or keys) hand the camera back after the
+ * person has panned or zoomed; stops and chat links leave it where they put it.
+ */
+export function show(stop: Stop, opts: { reattach?: boolean } = {}) {
   const s = store.get()
   const c = current(s)
-  if (!c || !availableStops(c.p).includes(stop) || c.review.showing === stop) return
-  store.set({ review: { ...c.review, showing: stop }, announcement: showingAnnouncement(c.p, stop) })
+  if (!c || !availableStops(c.p).includes(stop)) return
+  const cameraDetached = opts.reattach ? false : s.cameraDetached
+  if (c.review.showing === stop) {
+    if (cameraDetached !== s.cameraDetached) store.set({ cameraDetached })
+    return
+  }
+  store.set({ review: { ...c.review, showing: stop }, cameraDetached, announcement: showingAnnouncement(c.p, stop) })
 }
 
 export function step(dir: -1 | 1) {
@@ -111,7 +120,7 @@ export function step(dir: -1 | 1) {
   if (!c) return
   const stops = availableStops(c.p)
   const next = stops[stops.indexOf(c.review.showing) + dir]
-  if (next) show(next)
+  show(next ?? c.review.showing, { reattach: true })
 }
 
 /** Clicking an option in the chat opens the card on it. */
@@ -291,5 +300,16 @@ export function restoreVersion(setId: string, index: number) {
 }
 
 export function startOver() {
-  store.set({ ...initialState(), announcement: 'Started over.' })
+  store.set({ ...initialState(), cameraEpoch: store.get().cameraEpoch + 1, announcement: 'Started over.' })
+}
+
+/** The person panned or zoomed during a preview. */
+export function detachCamera() {
+  const s = store.get()
+  if (!s.review || s.cameraDetached) return
+  store.set({ cameraDetached: true })
+}
+
+export function backToPreview() {
+  store.set({ cameraDetached: false, announcement: 'Back to the preview.' })
 }

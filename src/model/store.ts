@@ -52,6 +52,10 @@ export interface AppState extends Snapshot {
   future: HistoryEntry[]
   /** Text for the screen reader live region. */
   announcement: string
+  /** True once the person pans or zooms during a preview: the camera stops following. */
+  cameraDetached: boolean
+  /** Bumped by Start over so the camera returns to the overview. */
+  cameraEpoch: number
 }
 
 type Listener = () => void
@@ -84,6 +88,8 @@ export function initialState(): AppState {
     past: [],
     future: [],
     announcement: '',
+    cameraDetached: false,
+    cameraEpoch: 0,
   }
 }
 
@@ -109,6 +115,9 @@ export interface View {
   previewItems: Set<string>
   /** Items any option in the open review could change. The camera frames these. */
   reviewItems: Set<string>
+  /** Items to mark with violet corners: what the shown option changes, or at the base stop, what any option would. */
+  focusItems: Set<string>
+  reviewing: boolean
 }
 
 function buildView(s: AppState): View {
@@ -118,11 +127,14 @@ function buildView(s: AppState): View {
     const p = getProposal(s, s.review.proposalId)
     p?.proposal.options.forEach((o) => o.changes.forEach((c) => itemsForChange(c).forEach((i) => reviewItems.add(i))))
   }
+  const previewItems = new Set(changes.flatMap(itemsForChange))
   return {
     doc: changes.length ? applyChanges(s.doc, changes) : s.doc,
     saved: s.doc,
-    previewItems: new Set(changes.flatMap(itemsForChange)),
+    previewItems,
     reviewItems,
+    focusItems: s.review?.showing === 'base' ? reviewItems : previewItems,
+    reviewing: !!s.review,
   }
 }
 
@@ -149,6 +161,15 @@ export function useView(): View {
  * The doc a canvas item should draw from: the preview if the item is one the
  * preview changes, otherwise what is saved. Items outside the option never move.
  */
+/** Whether a canvas item is marked, faded or neither during a preview. */
+export function useFocusState(itemId: string): 'marked' | 'faded' | 'none' {
+  return useSyncExternalStore(store.subscribe, () => {
+    const v = getView()
+    if (!v.reviewing) return 'none'
+    return v.focusItems.has(itemId) ? 'marked' : 'faded'
+  })
+}
+
 export function useDocFor(itemId: string): CanvasDoc {
   const view = useView()
   return view.previewItems.has(itemId) ? view.doc : view.saved

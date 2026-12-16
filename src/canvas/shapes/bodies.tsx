@@ -3,6 +3,7 @@ import { setInUse, restoreVersion } from '../../model/actions'
 import { getInUseSet, getSet } from '../../model/doc'
 import { useAppState, useDocFor } from '../../model/store'
 import { paletteVars } from '../../model/tokens'
+import { Focus } from './Focus'
 import { JournalScreen } from '../../samples/JournalScreen'
 import { PaletteCard } from '../../samples/PaletteCard'
 import { WelcomeScreen } from '../../samples/WelcomeScreen'
@@ -45,7 +46,11 @@ export function PaletteBody({ setId }: { setId: string }) {
   const doc = useDocFor(`palette:${setId}`)
   const set = getSet(doc, setId)
   if (!set) return null
-  return <PaletteCard palette={set.palette} headingExtra={<Versions setId={setId} />} />
+  return (
+    <Focus itemId={`palette:${setId}`}>
+      <PaletteCard palette={set.palette} headingExtra={<Versions setId={setId} />} />
+    </Focus>
+  )
 }
 
 /** "2 versions": shows earlier palettes on this card and restores one. */
@@ -110,16 +115,22 @@ export function ScreenBody({ screen, setId }: { screen: 'welcome' | 'journal'; s
     // The journal always follows the set that is in use.
     const set = getInUseSet(journalDoc)
     return (
-      <JournalScreen
-        vars={paletteVars(set.palette)}
-        paletteName={set.palette.name}
-        showNewestMarker={journalDoc.journal.showNewestMarker}
-      />
+      <Focus itemId="journal">
+        <JournalScreen
+          vars={paletteVars(set.palette)}
+          paletteName={set.palette.name}
+          showNewestMarker={journalDoc.journal.showNewestMarker}
+        />
+      </Focus>
     )
   }
   const set = getSet(welcomeDoc, setId)
   if (!set) return null
-  return <WelcomeScreen vars={paletteVars(set.palette, { moonUsesAccent: set.moonUsesAccent })} paletteName={set.palette.name} />
+  return (
+    <Focus itemId={`welcome:${setId}`}>
+      <WelcomeScreen vars={paletteVars(set.palette, { moonUsesAccent: set.moonUsesAccent })} paletteName={set.palette.name} />
+    </Focus>
+  )
 }
 
 export function SetFrameBody({ setId }: { setId: string }) {

@@ -1,7 +1,7 @@
 import { Button } from '@base-ui/react/button'
-import { ChevronDown, LayoutGrid, Redo2, Sun, Undo2, X } from 'lucide-react'
+import { ChevronDown, LayoutGrid, LocateFixed, Redo2, Sun, Undo2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { redo, undo } from '../model/actions'
+import { backToPreview, redo, undo } from '../model/actions'
 import { useAppState } from '../model/store'
 import { ICON } from './icon'
 import { IconButton } from './IconButton'
@@ -94,5 +94,20 @@ export function HistoryBar({ className = '' }: { className?: string }) {
         <FeedbackIcon />
       </IconButton>
     </div>
+  )
+}
+
+/** Shown after the person pans or zooms during a preview. */
+export function BackToPreview({ className = '' }: { className?: string }) {
+  const show = useAppState((s) => !!s.review && s.cameraDetached)
+  if (!show) return null
+  return (
+    <Button
+      onClick={backToPreview}
+      className={`card-in flex items-center gap-2 pr-3.5 pl-3 text-[11.5px] font-medium text-accent-ui outline-none hover:bg-white focus-visible:ring-2 focus-visible:ring-accent-ui ${bar} bg-white ${className}`}
+    >
+      <LocateFixed {...ICON} />
+      Back to preview
+    </Button>
   )
 }

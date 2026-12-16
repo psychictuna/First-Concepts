@@ -5,6 +5,7 @@ import { layoutDoc, unionRects } from '../model/layout'
 import { reserveRows, store } from '../model/store'
 import type { CanvasDoc } from '../model/types'
 import { cameraForRect, padRect, type Insets } from './camera'
+import { attachCameraController } from './cameraController'
 import { shapeUtils } from './shapes/shapes'
 import { syncShapes } from './sync'
 
@@ -52,9 +53,13 @@ export function Canvas({ getInsets, onEditor }: { getInsets: () => Insets; onEdi
       sync()
       const offStore = store.subscribe(sync)
 
-      // Start slightly zoomed out with both zones in view.
-      const all = unionRects(layoutDoc(store.get().doc).filter((i) => i.kind === 'zone'))
-      if (all) editor.setCamera(cameraForRect(editor, padRect(all, 80), getInsets(), 0.8), { immediate: true })
+      // Start slightly zoomed out with both zones in view. Start over comes back here.
+      const overview = () => {
+        const all = unionRects(layoutDoc(store.get().doc).filter((i) => i.kind === 'zone'))
+        if (all) editor.setCamera(cameraForRect(editor, padRect(all, 80), getInsets(), 0.8), { immediate: true })
+      }
+      overview()
+      const offCamera = attachCameraController(editor, getInsets, overview)
 
       // Exposed in development only, for browser checks of the camera.
       if (import.meta.env.DEV) (window as unknown as { __editor?: Editor }).__editor = editor
@@ -62,6 +67,7 @@ export function Canvas({ getInsets, onEditor }: { getInsets: () => Insets; onEdi
       return () => {
         offSelect()
         offStore()
+        offCamera()
       }
     },
     [getInsets, onEditor],
