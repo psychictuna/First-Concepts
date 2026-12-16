@@ -21,19 +21,21 @@ function LiveRegion() {
 export default function App() {
   const getInsets = useCallback((): Insets => {
     const wide = window.innerWidth >= 900
-    return { left: wide ? PANEL_W + GAP * 2 : GAP, top: 48, right: GAP, bottom: 48 }
+    return { left: wide ? 22 + PANEL_W + GAP : GAP, top: 54, right: GAP, bottom: 48 }
   }, [])
 
   return (
     <Tooltip.Provider delay={400}>
       <div className="relative h-full w-full overflow-hidden">
         <Canvas getInsets={getInsets} />
-        <div className="absolute top-4 left-4 z-10 flex gap-3">
-          <ProjectPill className="w-[260px]" />
+        {/* Positions measured from the reference: 22px from the left, pill at 10px,
+            panel 8px below it, toolbar 8px below the panel and 28px from the bottom. */}
+        <div className="absolute top-[10px] left-[22px] z-10 flex gap-[10px]">
+          <ProjectPill />
           <UpdateNotice />
         </div>
-        <ChatPanel className="absolute top-[76px] bottom-[72px] left-4 z-10 w-[400px]" />
-        <HistoryBar className="absolute bottom-4 left-4 z-10" />
+        <ChatPanel className="absolute top-[54px] bottom-[72px] left-[22px] z-10 w-[400px]" />
+        <HistoryBar className="absolute bottom-[28px] left-[22px] z-10" />
         <p className="pointer-events-none absolute top-3 right-4 z-10 text-[12px] text-neutral-600">
           Unofficial concept by Katherine Li. Sample project.
         </p>

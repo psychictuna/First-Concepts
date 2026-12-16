@@ -19,9 +19,9 @@ import { getProposal, useAppState } from '../model/store'
 import type { Palette } from '../model/types'
 
 const primaryBtn =
-  'h-9 rounded-[10px] bg-accent-ui px-4 text-[14px] font-semibold text-white outline-none hover:bg-[#3D0E8C] focus-visible:ring-2 focus-visible:ring-accent-ui focus-visible:ring-offset-2 focus-visible:ring-offset-[#E6E0EF]'
+  'h-5 rounded-md bg-accent-ui px-3 text-[11.5px] font-semibold text-white outline-none hover:bg-[#3A0690] focus-visible:ring-2 focus-visible:ring-accent-ui focus-visible:ring-offset-1 focus-visible:ring-offset-[#E6E0EF]'
 const secondaryBtn =
-  'h-9 rounded-[10px] bg-[#D6CAE8] px-4 text-[14px] font-semibold text-accent-ui outline-none hover:bg-[#CBBCE2] focus-visible:ring-2 focus-visible:ring-accent-ui focus-visible:ring-offset-2 focus-visible:ring-offset-[#E6E0EF]'
+  'h-5 rounded-md bg-[#D6CAE8] px-3 text-[11.5px] font-semibold text-accent-ui outline-none hover:bg-[#CBBCE2] focus-visible:ring-2 focus-visible:ring-accent-ui focus-visible:ring-offset-1 focus-visible:ring-offset-[#E6E0EF]'
 
 /**
  * The card above the chat box. It keeps one size at every stop,
@@ -60,15 +60,15 @@ export function DirectionCard() {
     <section
       aria-label="Direction preview"
       onKeyDown={onKeyDown}
-      className="card-in rounded-[18px] bg-[#E6E0EF] p-3 text-accent-ui"
+      className="card-in rounded-2xl bg-[#E6E0EF] px-2 pt-2 pb-3 text-accent-ui"
     >
       <div className="flex items-center gap-2">
         <ArrowButton dir={-1} disabled={at <= 0} label="Previous" />
         <div className="min-w-0 flex-1 text-center">
-          <p className="truncate text-[16px] leading-6 font-semibold" aria-live="off">
+          <p className="truncate text-[14px] leading-5 font-medium" aria-live="off">
             {name}
           </p>
-          <div className="mt-1 flex items-center justify-center gap-1" role="group" aria-label="Stops">
+          <div className="mt-0.5 flex items-center justify-center gap-0.5" role="group" aria-label="Stops">
             {allStops.map((id, i) => {
               const available = stops.includes(id)
               const active = id === review.showing
@@ -81,7 +81,7 @@ export function DirectionCard() {
                   focusableWhenDisabled
                   aria-pressed={active}
                   aria-label={id === 'base' ? label : `${i}: ${stopLabel(p, id)}${available ? '' : ', rejected'}`}
-                  className={`h-6 min-w-6 rounded-full px-2 text-[12px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent-ui ${
+                  className={`h-[18px] min-w-[18px] rounded-full px-1.5 text-[11px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent-ui ${
                     active
                       ? 'bg-accent-ui text-white'
                       : available
@@ -98,13 +98,13 @@ export function DirectionCard() {
         <ArrowButton dir={1} disabled={at >= stops.length - 1} label="Next" />
       </div>
 
-      <div className="mt-3 flex h-2 overflow-hidden rounded-full" aria-hidden="true">
+      <div className="mx-[5px] mt-2.5 flex h-1.5 overflow-hidden rounded-full" aria-hidden="true">
         {strip.swatches.map((s) => (
           <span key={s.role} className="strip-seg flex-1" style={{ backgroundColor: s.hex }} />
         ))}
       </div>
 
-      <div className="mt-3 flex gap-2">
+      <div className="mx-[5px] mt-3 flex gap-[5px]">
         {onBase ? (
           <>
             <Button className={primaryBtn} onClick={keepBase}>
@@ -133,7 +133,7 @@ export function DirectionCard() {
         )}
       </div>
 
-      <div className="mt-2.5 flex h-6 items-center justify-between gap-2 text-[12.5px] text-accent-ui/80">
+      <div className="mx-[5px] mt-2.5 flex h-4 items-center justify-between gap-2 text-[11.5px] text-accent-ui/80">
         {review.note ? (
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate">{review.note.text}</span>
@@ -174,7 +174,7 @@ function ArrowButton({ dir, disabled, label }: { dir: -1 | 1; disabled: boolean;
             disabled={disabled}
             focusableWhenDisabled
             aria-label={`${label} direction`}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/60 text-accent-ui outline-none hover:bg-white focus-visible:ring-2 focus-visible:ring-accent-ui disabled:bg-transparent disabled:text-accent-ui/30"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-accent-ui outline-none hover:bg-white/60 focus-visible:ring-2 focus-visible:ring-accent-ui disabled:text-accent-ui/30 disabled:hover:bg-transparent"
           />
         }
       >
@@ -184,7 +184,7 @@ function ArrowButton({ dir, disabled, label }: { dir: -1 | 1; disabled: boolean;
       </Tooltip.Trigger>
       <Tooltip.Portal>
         <Tooltip.Positioner sideOffset={6}>
-          <Tooltip.Popup className="rounded-md bg-neutral-900 px-2 py-1 text-[12px] text-white">
+          <Tooltip.Popup className="rounded-md bg-neutral-900 px-2 py-1 text-[11.5px] text-white">
             {label} ({dir === -1 ? '←' : '→'})
           </Tooltip.Popup>
         </Tooltip.Positioner>
@@ -197,9 +197,9 @@ export function OutcomeBar({ finished, onStartOver }: { finished: boolean; onSta
   const outcome = useAppState((s) => s.outcome)
   if (!outcome && !finished) return null
   return (
-    <div className="card-in flex min-h-12 items-center justify-between gap-3 rounded-[18px] bg-[#E6E0EF] px-4 py-2.5 text-[14px] text-accent-ui">
+    <div className="card-in flex items-center justify-between gap-3 rounded-2xl bg-[#E6E0EF] py-2.5 pr-2.5 pl-[13px] text-[12px] leading-[18px] font-medium text-accent-ui">
       <span className="min-w-0">{outcome?.text ?? 'All done.'}</span>
-      <span className="flex shrink-0 items-center gap-1">
+      <span className="flex shrink-0 items-center gap-[5px]">
         {outcome && (
           <Button className={secondaryBtn} onClick={undo}>
             Undo

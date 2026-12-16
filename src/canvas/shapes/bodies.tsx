@@ -12,11 +12,19 @@ import { WelcomeScreen } from '../../samples/WelcomeScreen'
 /** Keeps clicks on controls inside a shape from reaching the canvas. */
 const stop = (e: PointerEvent) => e.stopPropagation()
 
+/** Frame icon: a square with small handles at its corners. */
 export function FrameIcon({ className }: { className?: string }) {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className={className}>
-      <rect x="3.5" y="3.5" width="9" height="9" stroke="currentColor" strokeWidth="1.4" />
-      <path d="M3.5 1v2.5M12.5 1v2.5M3.5 12.5V15M12.5 12.5V15M1 3.5h2.5M1 12.5h2.5M12.5 3.5H15M12.5 12.5H15" stroke="currentColor" strokeWidth="1.4" />
+      <rect x="3.5" y="3.5" width="9" height="9" stroke="currentColor" strokeWidth="1.3" />
+      {[
+        [1.5, 1.5],
+        [10.5, 1.5],
+        [1.5, 10.5],
+        [10.5, 10.5],
+      ].map(([x, y]) => (
+        <rect key={`${x}-${y}`} x={x} y={y} width="4" height="4" rx="0.6" fill="var(--frame-handle, #fff)" stroke="currentColor" strokeWidth="1.3" />
+      ))}
     </svg>
   )
 }

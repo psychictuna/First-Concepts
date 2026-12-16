@@ -3,7 +3,8 @@
 @theme {
   --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Averia Serif Libre', Georgia, serif;
-  --color-accent-ui: #4a12a8;
+  --color-accent-ui: #4508a7;
+  --color-ink-ui: #0c0c0c;
   --color-ground: #f0f0ee;
 }
 
@@ -81,10 +82,10 @@ body {
 @keyframes send-ready {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgb(74 18 168 / 0.35);
+    box-shadow: 0 0 0 0 rgb(69 8 167 / 0.35);
   }
   50% {
-    box-shadow: 0 0 0 6px rgb(74 18 168 / 0);
+    box-shadow: 0 0 0 5px rgb(69 8 167 / 0);
   }
 }
 .send-ready {
