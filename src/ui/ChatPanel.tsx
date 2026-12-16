@@ -13,9 +13,9 @@ import {
   ThumbsUp,
 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { bringBack, isFinished, nextPrompt, reopen, send, startOver } from '../model/actions'
-import { ROLE_LABEL } from '../model/palettes'
-import type { Option } from '../model/proposals'
+import { bringBack, isBusy, isFinished, nextPrompt, reopen, send, startOver } from '../model/actions'
+import { CHAT_ROLE_LABEL } from '../model/palettes'
+import { MS_PER_WORD, firstWords, replyPieces, wordCount, type Option, type Proposal } from '../model/proposals'
 import { getProposal, useAppState, type Message, type ProposalState } from '../model/store'
 import { DirectionCard, OutcomeBar } from './DirectionCard'
 import { ICON } from './icon'
@@ -27,10 +27,12 @@ import { IconButton } from './IconButton'
 export function ChatPanel({ className = '' }: { className?: string }) {
   const messages = useAppState((s) => s.messages)
   const thinking = useAppState((s) => s.thinking)
-  const suggesting = useAppState((s) => !!nextPrompt(s) && !s.thinking && !s.review)
+  const working = useAppState((s) => !!s.thinking || !!s.writing)
+  const suggesting = useAppState((s) => !!nextPrompt(s) && !isBusy(s))
   const reviewing = useAppState((s) => !!s.review)
   const outcome = useAppState((s) => s.outcome)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const lastUser = messages.findLastIndex((m) => m.from === 'user')
 
   // The bottom area changes height when the card swaps with the chat box, so follow the end.
   useEffect(() => {
@@ -44,7 +46,7 @@ export function ChatPanel({ className = '' }: { className?: string }) {
       className={`flex flex-col overflow-hidden rounded-[24px] border border-white bg-[#F8F8F7] shadow-[0_1px_2px_rgba(0,0,0,0.04),0_8px_24px_rgba(0,0,0,0.06)] ${className}`}
     >
       <ChatHeader />
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-3 text-[12px] leading-[18px] text-ink-ui">
+      <div ref={scrollRef} data-chat-scroll className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-3 text-[12px] leading-[18px] text-ink-ui">
         {messages.length === 0 && !thinking && (
           <p className="mt-4 text-center text-[#7A7A7A]">Ask the agent to explore the design system.</p>
         )}
@@ -52,16 +54,16 @@ export function ChatPanel({ className = '' }: { className?: string }) {
           {messages.map((m, i) =>
             m.from === 'user' ? (
               <div key={m.id} className={i === 0 ? '' : 'mt-3'}>
-                <UserMessage message={m} working={!!thinking && i === messages.length - 1} />
+                <UserMessage message={m} working={working && i === lastUser} />
               </div>
             ) : (
               <div key={m.id} className="mt-10">
-                <AgentReply proposalId={m.proposalId} />
+                <AgentReply proposalId={m.proposalId} thoughtFor={m.thoughtFor} />
               </div>
             ),
           )}
           {thinking && (
-            <div className="mt-10">
+            <div className={messages.at(-1)?.from === 'agent' ? 'mt-3' : 'mt-10'}>
               <Thinking label={thinking} />
             </div>
           )}
@@ -147,7 +149,7 @@ function Thinking({ label }: { label: string }) {
   }, [])
   return (
     <StatusLine shimmer>
-      {label} {secs > 0 ? `${secs}s` : ''}
+      {label}... {secs > 0 ? `${secs}s` : ''}
     </StatusLine>
   )
 }
@@ -172,36 +174,118 @@ function UserMessage({ message, working }: { message: Extract<Message, { from: '
   )
 }
 
-/** Layout measured from the recording: 12px text on 18px lines, 24px list indent, 12px between blocks. */
-function AgentReply({ proposalId }: { proposalId: string }) {
+/** How many words of a reply are out: all of them unless it is being written. */
+function useWordsOut(proposalId: string): number {
+  const writing = useAppState((s) => (s.writing?.proposalId === proposalId ? s.writing : null))
+  const [now, setNow] = useState(() => performance.now())
+  useEffect(() => {
+    if (!writing) return
+    let raf = 0
+    const tick = () => {
+      setNow(performance.now())
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+  }, [writing])
+  if (!writing) return Infinity
+  return Math.max(0, Math.floor((now - writing.startedAt) / MS_PER_WORD))
+}
+
+const roleLabel = (role: string) => CHAT_ROLE_LABEL[role] ?? role
+
+/** Splits the words that are out across the reply's pieces, and finds where each option's pieces start. */
+function layoutReveal(proposal: Proposal, out: number) {
+  const shown: number[] = []
+  let budget = out
+  for (const piece of replyPieces(proposal, roleLabel)) {
+    const n = Math.min(wordCount(piece), budget)
+    budget -= n
+    shown.push(n)
+  }
+  const options: { o: Option; start: number }[] = []
+  let at = 1
+  for (const o of proposal.options) {
+    options.push({ o, start: at })
+    at += 1 + (o.changes.some((c) => c.kind === 'palette') ? o.palette.swatches.length : 0) + (o.after ? 1 : 0)
+  }
+  const outroShown = proposal.outro ? (shown[at] ?? 0) : 0
+  return { shown, options, outroShown }
+}
+
+/**
+ * Layout measured from the recording: 12px text on 18px lines, 24px list indent, 12px between blocks.
+ * While the reply is written out, each piece shows only the words that are out so far.
+ */
+function AgentReply({ proposalId, thoughtFor }: { proposalId: string; thoughtFor: string }) {
   const p = useAppState((s) => getProposal(s, proposalId))
   const showing = useAppState((s) => (s.review?.proposalId === proposalId ? s.review.showing : null))
+  const out = useWordsOut(proposalId)
+  const writing = out !== Infinity
+  const ref = useRef<HTMLDivElement>(null)
+
+  // Follow the text down while it is written.
+  useEffect(() => {
+    if (!writing) return
+    const scroller = ref.current?.closest('[data-chat-scroll]')
+    if (scroller) scroller.scrollTop = scroller.scrollHeight
+  }, [out, writing])
+
   if (!p) return null
   const { proposal } = p
+  const { shown, options, outroShown } = layoutReveal(proposal, out)
+  const last = proposal.thinkingSteps.at(-1)
+
   return (
-    <div>
+    <div ref={ref}>
       <div className="mb-3">
         <StatusLine>
-          {proposal.thinking} {proposal.thoughtFor}
+          {last?.label} {thoughtFor}
         </StatusLine>
       </div>
       <div className="pr-[30px] text-[#121212]">
-        <p>{proposal.intro}</p>
-        <ol className="mt-3 flex flex-col gap-3">
-          {proposal.options.map((o, i) => (
-            <OptionItem key={o.id} p={p} option={o} index={i + 1} active={showing === o.id} />
-          ))}
-        </ol>
-        {proposal.outro && <p className="mt-3">{proposal.outro}</p>}
+        <p>{firstWords(proposal.intro, shown[0] ?? 0)}</p>
+        {(shown[1] ?? 0) > 0 && (
+          <ol className="mt-3 flex flex-col gap-3">
+            {options.map(({ o, start }, i) =>
+              (shown[start] ?? 0) > 0 ? (
+                <OptionItem
+                  key={o.id}
+                  p={p}
+                  option={o}
+                  index={i + 1}
+                  active={showing === o.id}
+                  shown={shown.slice(start)}
+                  writing={writing}
+                />
+              ) : null,
+            )}
+          </ol>
+        )}
+        {outroShown > 0 && <p className="mt-3">{firstWords(proposal.outro ?? '', outroShown)}</p>}
+        {writing && <span className="mt-[5px] block h-2 w-2 bg-accent-ui" aria-hidden="true" />}
       </div>
-      <MessageActions text={replyText(p)} />
+      {!writing && <MessageActions text={replyText(p)} />}
     </div>
   )
 }
 
-const CHAT_ROLE: Record<string, string> = { ...ROLE_LABEL, primary: 'Primary brand' }
-
-function OptionItem({ p, option, index, active }: { p: ProposalState; option: Option; index: number; active: boolean }) {
+/** Shows an option. shown lists the words out for its lead, each colour, then the closing paragraph. */
+function OptionItem({
+  p,
+  option,
+  index,
+  active,
+  shown,
+  writing,
+}: {
+  p: ProposalState
+  option: Option
+  index: number
+  active: boolean
+  shown: number[]
+  writing: boolean
+}) {
   const status = p.status[option.id]
   const rejected = status === 'rejected'
   const isPalette = option.changes.some((c) => c.kind === 'palette')
@@ -209,7 +293,15 @@ function OptionItem({ p, option, index, active }: { p: ProposalState; option: Op
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [active])
-  const name = <>{option.name}:</>
+
+  const lead = shown[0] ?? 0
+  const nameText = `${option.name}:`
+  const nameWords = wordCount(nameText)
+  const name = firstWords(nameText, lead)
+  const rest = firstWords(option.text, lead - nameWords)
+  const swatches = isPalette ? option.palette.swatches : []
+  const afterShown = option.after ? (shown[1 + swatches.length] ?? 0) : 0
+
   return (
     <li ref={ref} className={`flex scroll-my-2 ${rejected ? 'text-[#7A7A7A]' : ''}`}>
       <span className="w-6 shrink-0" aria-hidden="true">
@@ -217,7 +309,7 @@ function OptionItem({ p, option, index, active }: { p: ProposalState; option: Op
       </span>
       <div className="min-w-0 flex-1">
         <p>
-          {status === 'open' ? (
+          {status === 'open' && !writing ? (
             <Button
               onClick={() => reopen(p.proposal.id, option.id)}
               aria-label={`${index}. ${option.name}. Show on the canvas`}
@@ -227,27 +319,40 @@ function OptionItem({ p, option, index, active }: { p: ProposalState; option: Op
             </Button>
           ) : (
             <span className="font-semibold">{name}</span>
-          )}{' '}
-          {option.text}
+          )}
+          {rest && ` ${rest}`}
         </p>
-        {isPalette && (
+        {swatches.length > 0 && (shown[1] ?? 0) > 0 && (
           <ul className="mt-1.5 flex flex-col gap-3 pl-5">
-            {option.palette.swatches.map((s) => (
-              <li key={s.role} className="relative">
-                <span className="absolute top-[7.5px] -left-[13px] h-[4px] w-[4px] rounded-full bg-current" aria-hidden="true" />
-                <span className="font-semibold">{CHAT_ROLE[s.role]}:</span> {s.name}
-                <span
-                  className="ml-[7px] mr-[5px] inline-block h-[10px] w-[10px] translate-y-[1px] rounded-[2px] ring-1 ring-black/10 ring-inset"
-                  style={{ backgroundColor: s.hex }}
-                  aria-hidden="true"
-                />
-                <code className="font-mono text-[12px]">{s.hex}</code>
-              </li>
-            ))}
+            {swatches.map((s, i) => {
+              const n = shown[1 + i] ?? 0
+              if (n === 0) return null
+              const label = `${roleLabel(s.role)}:`
+              const labelWords = wordCount(label)
+              const nameShown = firstWords(s.name, n - labelWords)
+              const complete = n >= labelWords + wordCount(s.name) + 1
+              return (
+                <li key={s.role} className="relative">
+                  <span className="absolute top-[7.5px] -left-[13px] h-[4px] w-[4px] rounded-full bg-current" aria-hidden="true" />
+                  <span className="font-semibold">{firstWords(label, n)}</span>
+                  {nameShown && ` ${nameShown}`}
+                  {complete && (
+                    <>
+                      <span
+                        className="ml-[7px] mr-[5px] inline-block h-[10px] w-[10px] translate-y-[1px] rounded-[2px] ring-1 ring-black/10 ring-inset"
+                        style={{ backgroundColor: s.hex }}
+                        aria-hidden="true"
+                      />
+                      <code className="font-mono text-[12px]">{s.hex}</code>
+                    </>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         )}
-        {option.after && <p>{option.after}</p>}
-        <StatusTag status={status} onBringBack={() => bringBack(p.proposal.id, option.id)} />
+        {afterShown > 0 && <p>{firstWords(option.after ?? '', afterShown)}</p>}
+        {!writing && <StatusTag status={status} onBringBack={() => bringBack(p.proposal.id, option.id)} />}
       </div>
     </li>
   )
@@ -277,7 +382,7 @@ function replyText(p: ProposalState): string {
   const { proposal } = p
   const options = proposal.options.map((o, i) => {
     const colors = o.changes.some((c) => c.kind === 'palette')
-      ? '\n' + o.palette.swatches.map((s) => `  • ${CHAT_ROLE[s.role]}: ${s.name}  ${s.hex}`).join('\n')
+      ? '\n' + o.palette.swatches.map((s) => `  • ${roleLabel(s.role)}: ${s.name}  ${s.hex}`).join('\n')
       : ''
     return `${i + 1}. ${o.name}: ${o.text}${colors}${o.after ? '\n' + o.after : ''}`
   })
@@ -327,7 +432,7 @@ function CopyIcon() {
 /** Suggestion chip: 28px tall, fully rounded, 16px icon, 12px text. */
 function Suggestion() {
   const prompt = useAppState(nextPrompt)
-  const busy = useAppState((s) => !!s.thinking || !!s.review)
+  const busy = useAppState(isBusy)
   const hasReply = useAppState((s) => s.messages.some((m) => m.from === 'agent'))
   if (!prompt || busy || !hasReply) return null
   return (
@@ -347,7 +452,7 @@ function Suggestion() {
  */
 function Composer() {
   const prompt = useAppState(nextPrompt)
-  const busy = useAppState((s) => !!s.thinking || !!s.review)
+  const busy = useAppState(isBusy)
   const ready = !!prompt && !busy
   return (
     <form

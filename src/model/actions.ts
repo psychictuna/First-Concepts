@@ -1,9 +1,8 @@
 import { commitChanges } from './changes'
 import { getSet, makeSet } from './doc'
-import { accentProposal, paletteProposal, type Option, type Proposal } from './proposals'
+import { CHAT_ROLE_LABEL } from './palettes'
+import { MS_PER_WORD, accentProposal, paletteProposal, replyPieces, wordCount, type Option, type Proposal } from './proposals'
 import { getProposal, initialState, store, type AppState, type ProposalState, type Snapshot, type Stop } from './store'
-
-const THINKING_MS = 1200
 
 // ---------- Reading ----------
 
@@ -64,36 +63,93 @@ function showingAnnouncement(p: ProposalState, stop: Stop): string {
 
 // ---------- Chat ----------
 
+const PREPARING_MS = 1400
+const PREPARING_LABEL = 'Preparing canvas changes'
+
+/** Each send gets a token; Start over bumps it, so a reply still in progress is dropped. */
+let run = 0
+
+function later(token: number, ms: number, fn: () => void) {
+  window.setTimeout(() => {
+    if (token === run) fn()
+  }, ms)
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+}
+
+export function isBusy(s: AppState): boolean {
+  return !!s.thinking || !!s.writing || !!s.review
+}
+
+/**
+ * Sends the waiting prompt. The agent thinks through its steps, writes the reply
+ * out, prepares the canvas, and only then opens the preview.
+ */
 export function send() {
   const s = store.get()
-  if (s.thinking || s.review) return
+  if (isBusy(s)) return
   const prompt = nextPrompt(s)
   if (!prompt) return
   const proposal: Proposal = getProposal(s, 'palettes') ? accentProposal(s.doc) : paletteProposal(s.doc)
+  const token = ++run
+  const steps = proposal.thinkingSteps
+  const first = steps[0]!
   store.set({
-    messages: [...s.messages, { id: `m${s.messages.length}`, from: 'user', text: proposal.prompt, mention: proposal.mention, sentAt: proposal.sentAt }],
-    thinking: proposal.thinking,
+    messages: [
+      ...s.messages,
+      { id: `m${s.messages.length}`, from: 'user', text: proposal.prompt, mention: proposal.mention, sentAt: proposal.sentAt },
+    ],
+    thinking: first.label,
     outcome: null,
     past: [],
     future: [],
-    announcement: proposal.thinking,
+    announcement: `${first.label}.`,
   })
-  window.setTimeout(() => {
+
+  // Thinking: each step's label in turn.
+  let t = 0
+  steps.forEach((step, i) => {
+    if (i > 0) later(token, t, () => store.set({ thinking: step.label }))
+    t += step.ms
+  })
+  const thoughtFor = `${Math.round(t / 1000)}s`
+
+  // Writing: the reply appears word by word.
+  later(token, t, () => {
     const now = store.get()
-    const first = proposal.options[0]!
     const ps: ProposalState = {
       proposal,
       status: Object.fromEntries(proposal.options.map((o) => [o.id, 'open'])),
       decided: false,
     }
     store.set({
-      messages: [...now.messages, { id: `m${now.messages.length}`, from: 'agent', proposalId: proposal.id }],
+      messages: [...now.messages, { id: `m${now.messages.length}`, from: 'agent', proposalId: proposal.id, thoughtFor }],
       proposals: [...now.proposals, ps],
       thinking: null,
-      review: { proposalId: proposal.id, showing: first.id, note: null },
-      announcement: `Reply ready. ${showingAnnouncement(ps, first.id)}`,
+      writing: { proposalId: proposal.id, startedAt: performance.now() },
+      announcement: 'Writing a reply.',
     })
-  }, THINKING_MS)
+  })
+  const words = replyPieces(proposal, (r) => CHAT_ROLE_LABEL[r] ?? r).reduce((n, piece) => n + wordCount(piece), 0)
+  t += prefersReducedMotion() ? 0 : words * MS_PER_WORD
+
+  // Preparing: a short beat before the canvas changes.
+  later(token, t, () => store.set({ writing: null, thinking: PREPARING_LABEL }))
+  t += PREPARING_MS
+
+  later(token, t, () => {
+    const now = store.get()
+    const ps = getProposal(now, proposal.id)
+    const option = proposal.options[0]!
+    if (!ps) return
+    store.set({
+      thinking: null,
+      review: { proposalId: proposal.id, showing: option.id, note: null },
+      announcement: `Reply ready. ${showingAnnouncement(ps, option.id)}`,
+    })
+  })
 }
 
 // ---------- Switching ----------
@@ -127,7 +183,7 @@ export function step(dir: -1 | 1) {
 export function reopen(proposalId: string, optionId: string) {
   const s = store.get()
   const p = getProposal(s, proposalId)
-  if (!p || s.thinking || p.status[optionId] !== 'open') return
+  if (!p || s.thinking || s.writing || p.status[optionId] !== 'open') return
   if (s.review?.proposalId === proposalId) return show(optionId)
   store.set({
     review: { proposalId, showing: optionId, note: null },
@@ -138,7 +194,7 @@ export function reopen(proposalId: string, optionId: string) {
 
 export function bringBack(proposalId: string, optionId: string) {
   const s = store.get()
-  if (s.thinking) return
+  if (s.thinking || s.writing) return
   const proposals = updateProposal(s, proposalId, (p) => ({ ...p, status: { ...p.status, [optionId]: 'open' } }))
   const p = getProposal({ proposals }, proposalId)!
   store.set({
@@ -300,6 +356,7 @@ export function restoreVersion(setId: string, index: number) {
 }
 
 export function startOver() {
+  run++
   store.set({ ...initialState(), cameraEpoch: store.get().cameraEpoch + 1, announcement: 'Started over.' })
 }
 

@@ -38,10 +38,8 @@ export interface Proposal {
   mention: string
   /** When the prompt was sent, as the chat shows it. */
   sentAt: string
-  /** The short status shown while the reply is prepared. */
-  thinking: string
-  /** How long the agent thought, as the finished status line shows it. */
-  thoughtFor: string
+  /** Status lines while the agent thinks, in order, each with how long it shows. */
+  thinkingSteps: { label: string; ms: number }[]
   intro: string
   /** The sentence on the card at the base stop. */
   baseCardText: string
@@ -70,8 +68,11 @@ export function paletteProposal(doc: CanvasDoc): Proposal {
     sentAt: 'Today, 10:14 AM',
     prompt:
       'I want to explore design systems that are a little more mature and a little more nuanced (ie with primary, secondary, and accent colors) with a strong brand color. Ideate 2 directions to directly change this.',
-    thinking: 'Considering palette hierarchy',
-    thoughtFor: '7s',
+    thinkingSteps: [
+      { label: 'Planning a response', ms: 1200 },
+      { label: 'Using the ideation playbook', ms: 1200 },
+      { label: 'Considering palette hierarchy', ms: 1600 },
+    ],
     intro:
       'The current palette has seven appealing colours, but several are equally vivid. Giving one colour clear authority, and the others quieter jobs, would make the system feel more considered.',
     baseCardText: 'Keep the original colours and close this preview.',
@@ -103,8 +104,10 @@ export function accentProposal(doc: CanvasDoc): Proposal {
     mention: 'Design system colours',
     sentAt: 'Today, 10:21 AM',
     prompt: 'Give the accent one clear job. Show me two places it could live.',
-    thinking: 'Looking for places the accent could live',
-    thoughtFor: '4s',
+    thinkingSteps: [
+      { label: 'Planning a response', ms: 1200 },
+      { label: 'Looking for places the accent could live', ms: 1800 },
+    ],
     intro: 'Right now the accent only lives in the palette. Here are two single jobs it could do.',
     baseCardText: 'Keep the screens as they are and close this preview.',
     options: [
@@ -132,4 +135,33 @@ export function accentProposal(doc: CanvasDoc): Proposal {
     outro: 'These two don’t compete, so you can keep both.',
     keepBoth: 'merge',
   }
+}
+
+// ---------- Writing the reply out ----------
+
+/** How fast the reply writes itself out. */
+export const MS_PER_WORD = 16
+
+export function wordCount(text: string): number {
+  return text.trim() === '' ? 0 : text.trim().split(/\s+/).length
+}
+
+/** The first n words of a text. */
+export function firstWords(text: string, n: number): string {
+  if (n <= 0) return ''
+  return text.trim().split(/\s+/).slice(0, n).join(' ')
+}
+
+/** The reply as it reads, piece by piece, in the order it is written out. */
+export function replyPieces(p: Proposal, roleLabel: (role: string) => string): string[] {
+  const pieces = [p.intro]
+  for (const o of p.options) {
+    pieces.push(`${o.name}: ${o.text}`)
+    if (o.changes.some((c) => c.kind === 'palette')) {
+      for (const s of o.palette.swatches) pieces.push(`${roleLabel(s.role)}: ${s.name} ${s.hex}`)
+    }
+    if (o.after) pieces.push(o.after)
+  }
+  if (p.outro) pieces.push(p.outro)
+  return pieces
 }

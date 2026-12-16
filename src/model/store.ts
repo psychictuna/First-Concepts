@@ -25,7 +25,7 @@ export interface Review {
 
 export type Message =
   | { id: string; from: 'user'; text: string; mention: string; sentAt: string }
-  | { id: string; from: 'agent'; proposalId: string }
+  | { id: string; from: 'agent'; proposalId: string; thoughtFor: string }
 
 /** One decision: the state before and after it, and the line that describes it. */
 export interface HistoryEntry {
@@ -45,6 +45,8 @@ export interface AppState extends Snapshot {
   messages: Message[]
   /** Status line while a reply is being prepared, or null. */
   thinking: string | null
+  /** The reply being written out, and when it started. */
+  writing: { proposalId: string; startedAt: number } | null
   /** One line that replaces the card after a decision. */
   outcome: { text: string } | null
   /** Decisions that can be undone, newest last, and ones that can be redone. */
@@ -84,6 +86,7 @@ export function initialState(): AppState {
     review: null,
     messages: [],
     thinking: null,
+    writing: null,
     outcome: null,
     past: [],
     future: [],

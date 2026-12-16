@@ -54,3 +54,6 @@ export const ROLE_LABEL: Record<string, string> = {
   extra1: 'Extra',
   extra2: 'Extra',
 }
+
+/** Role names as the agent writes them in the chat. */
+export const CHAT_ROLE_LABEL: Record<string, string> = { ...ROLE_LABEL, primary: 'Primary brand' }
