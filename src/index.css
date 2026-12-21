@@ -22,9 +22,16 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* tldraw inherits the interface font. */
-.tl-container {
-  font-family: var(--font-sans);
+/* The canvas handles its own gestures, so the browser should not scroll, zoom or select. */
+.canvas {
+  overflow: clip;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.canvas[data-dragging] {
+  cursor: grabbing;
 }
 
 .font-display {

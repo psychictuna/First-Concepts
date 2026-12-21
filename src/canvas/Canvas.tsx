@@ -1,89 +1,86 @@
-import { useCallback } from 'react'
-import { Tldraw, useEditor, useValue, type Editor, type TLEditorComponents } from 'tldraw'
-import 'tldraw/tldraw.css'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { layoutDoc, unionRects } from '../model/layout'
-import { reserveRows, store } from '../model/store'
-import type { CanvasDoc } from '../model/types'
-import { cameraForRect, padRect, type Insets } from './camera'
+import { reserveRows, store, useAppState } from '../model/store'
+import type { PlacedItem } from '../model/types'
 import { attachCameraController } from './cameraController'
-import { shapeUtils } from './shapes/shapes'
-import { syncShapes } from './sync'
-
-const licenseKey = import.meta.env.VITE_TLDRAW_LICENSE_KEY || undefined
+import { PaletteBody, ScreenBody, SetFrameBody, ZoneBody } from './items/bodies'
+import { ViewportContext } from './items/useZoom'
+import { cameraForRect, createViewport, padRect, type Insets } from './viewport'
 
 /** Dots 24px apart on screen at any zoom. They pan with the camera, so the canvas still feels like it moves. */
 const DOT_SPACING = 24
 
-function DotGrid() {
-  const editor = useEditor()
-  const cam = useValue('camera', () => editor.getCamera(), [editor])
-  return (
-    <div
-      className="dot-grid absolute inset-0"
-      style={{
-        backgroundSize: `${DOT_SPACING}px ${DOT_SPACING}px`,
-        backgroundPosition: `${cam.x * cam.z}px ${cam.y * cam.z}px`,
-      }}
-    />
-  )
+function ItemBody({ item }: { item: PlacedItem }) {
+  switch (item.kind) {
+    case 'zone':
+      return <ZoneBody title={item.title} />
+    case 'palette':
+      return <PaletteBody setId={item.setId} />
+    case 'journal':
+      return <ScreenBody />
+    case 'setFrame':
+      return <SetFrameBody setId={item.setId} />
+  }
 }
 
-const components: TLEditorComponents = { Background: DotGrid, Grid: null }
+/** Everything on the canvas, at its page position. Layout order is stacking order, so frames sit under what they hold. */
+const Items = memo(function Items() {
+  const doc = useAppState((s) => s.doc)
+  // Compared as text, because reserveRows returns a new object each time.
+  const reserve = useAppState((s) => JSON.stringify(reserveRows(s)))
+  const items = useMemo(() => layoutDoc(doc, JSON.parse(reserve)), [doc, reserve])
+  return items.map((item) => (
+    <div
+      key={item.id}
+      className="absolute top-0 left-0"
+      style={{ width: item.w, height: item.h, transform: `translate(${item.x}px, ${item.y}px)` }}
+    >
+      <ItemBody item={item} />
+    </div>
+  ))
+})
 
-export function Canvas({ getInsets, onEditor }: { getInsets: () => Insets; onEditor?: (e: Editor) => void }) {
-  const handleMount = useCallback(
-    (editor: Editor) => {
-      editor.updateInstanceState({ isReadonly: true })
-      editor.setCurrentTool('hand')
-      // People can look, not select: keep the selection empty.
-      const offSelect = editor.sideEffects.registerBeforeChangeHandler('instance_page_state', (_prev, next) =>
-        next.selectedShapeIds.length ? { ...next, selectedShapeIds: [] } : next,
-      )
+export function Canvas({ getInsets }: { getInsets: () => Insets }) {
+  const [viewport] = useState(createViewport)
+  const surface = useRef<HTMLDivElement>(null)
+  const layer = useRef<HTMLDivElement>(null)
 
-      let lastKey = ''
-      let lastDoc: CanvasDoc | null = null
-      const sync = () => {
-        const s = store.get()
-        const reserve = reserveRows(s)
-        const key = JSON.stringify(reserve)
-        if (s.doc === lastDoc && key === lastKey) return
-        lastDoc = s.doc
-        lastKey = key
-        syncShapes(editor, layoutDoc(s.doc, reserve))
-      }
-      sync()
-      const offStore = store.subscribe(sync)
+  useLayoutEffect(() => {
+    const detach = viewport.attach(surface.current!)
 
-      // Start slightly zoomed out with both zones in view. Start over comes back here.
-      const overview = () => {
-        const all = unionRects(layoutDoc(store.get().doc).filter((i) => i.kind === 'zone'))
-        if (all) editor.setCamera(cameraForRect(editor, padRect(all, 80), getInsets(), 0.8), { immediate: true })
-      }
-      overview()
-      const offCamera = attachCameraController(editor, getInsets, overview)
+    // Written straight to the page, so panning never re-renders the items.
+    const offDraw = viewport.subscribe(() => {
+      const { x, y, z } = viewport.getCamera()
+      surface.current!.style.backgroundPosition = `${x * z}px ${y * z}px`
+      layer.current!.style.transform = `scale(${z}) translate(${x}px, ${y}px)`
+    })
 
-      // Exposed in development only, for browser checks of the camera.
-      if (import.meta.env.DEV) (window as unknown as { __editor?: Editor }).__editor = editor
-      onEditor?.(editor)
-      return () => {
-        offSelect()
-        offStore()
-        offCamera()
-      }
-    },
-    [getInsets, onEditor],
-  )
+    // Start slightly zoomed out with both zones in view. Start over comes back here.
+    const overview = () => {
+      const all = unionRects(layoutDoc(store.get().doc).filter((i) => i.kind === 'zone'))
+      if (all) viewport.setCamera(cameraForRect(viewport, padRect(all, 80), getInsets(), 0.8))
+    }
+    overview()
+    const offCamera = attachCameraController(viewport, getInsets, overview)
+
+    return () => {
+      offCamera()
+      offDraw()
+      detach()
+    }
+  }, [viewport, getInsets])
 
   return (
-    <div className="absolute inset-0">
-      <Tldraw
-        hideUi
-        autoFocus={false}
-        licenseKey={licenseKey}
-        shapeUtils={shapeUtils}
-        components={components}
-        onMount={handleMount}
-      />
-    </div>
+    <ViewportContext value={viewport}>
+      <div
+        ref={surface}
+        className="canvas dot-grid absolute inset-0"
+        style={{ backgroundSize: `${DOT_SPACING}px ${DOT_SPACING}px` }}
+      >
+        <div ref={layer} className="pointer-events-none absolute top-0 left-0 h-px w-px origin-top-left">
+          <Items />
+        </div>
+      </div>
+    </ViewportContext>
   )
 }

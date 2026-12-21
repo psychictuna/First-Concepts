@@ -1,7 +1,7 @@
 import { Tooltip } from '@base-ui/react/tooltip'
 import { useCallback } from 'react'
 import { Canvas } from './canvas/Canvas'
-import type { Insets } from './canvas/camera'
+import type { Insets } from './canvas/viewport'
 import { useAppState } from './model/store'
 import { ChatPanel } from './ui/ChatPanel'
 import { BackToPreview, HistoryBar, ProjectPill, UpdateNotice } from './ui/Chrome'

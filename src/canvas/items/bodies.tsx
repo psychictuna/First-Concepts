@@ -8,7 +8,7 @@ import { useZoom } from './useZoom'
 import { JournalScreen } from '../../samples/JournalScreen'
 import { PaletteCard } from '../../samples/PaletteCard'
 
-// What each shape shows, read from the typed store.
+// What each canvas item shows, read from the typed store.
 
 /** Frame icon: a square with small handles at its corners. */
 export function FrameIcon({ className, size = 16 }: { className?: string; size?: number }) {
